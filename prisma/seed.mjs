@@ -28,7 +28,7 @@ async function main() {
       companyId: company.id,
       name: "સુપર એડમિન (SaaS)",
       email: "superadmin@harvestererp.com",
-      phone: "9999999999",
+      phone: "9427771464",
       passwordHash,
       pinHash,
       role: "super_admin",

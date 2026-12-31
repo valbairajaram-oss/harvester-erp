@@ -256,7 +256,7 @@ export default function LoginPage() {
 
         <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
           <strong>ડેમો લોગિન (PIN: 1234 / Pass: 123456):</strong><br />
-          Admin: <code>9876543210</code> | Senior Staff (View All): <code>9876500001</code> | Staff: <code>9876500002</code> | Super Admin: <code>9999999999</code>
+          Admin: <code>9876543210</code> | Senior Staff (View All): <code>9876500001</code> | Staff: <code>9876500002</code> | Super Admin: <code>9427771464</code>
         </div>
       </div>
     </div>
