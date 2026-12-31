@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Mail, ArrowLeft, CheckCircle2 } from "lucide-react";
+import PasswordInput from "@/components/PasswordInput";
 
 export default function ForgotPasswordPage() {
   const [purpose, setPurpose] = useState<"password" | "pin">("password");
@@ -133,14 +134,13 @@ export default function ForgotPasswordPage() {
               <label className="block text-sm font-bold text-slate-700 mb-1">
                 {purpose === "pin" ? "નવો 4-Digit PIN" : "નવો પાસવર્ડ"}
               </label>
-              <input
+              <PasswordInput
                 required
-                type="password"
                 maxLength={purpose === "pin" ? 4 : 50}
                 value={newValue}
                 onChange={(e) => setNewValue(e.target.value)}
                 placeholder={purpose === "pin" ? "••••" : "ઓછામાં ઓછા ૪ અક્ષર"}
-                className="w-full px-4 py-3 rounded-xl border border-slate-300"
+                inputClassName="w-full px-4 py-3 rounded-xl border border-slate-300"
               />
             </div>
             <button disabled={loading} className="w-full py-3.5 rounded-xl bg-emerald-700 text-white font-bold">

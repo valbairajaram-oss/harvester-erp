@@ -8,6 +8,7 @@ import {
   Shield, Wrench, PhoneCall, KeyRound, Edit3
 } from "lucide-react";
 import { enqueueOfflineItem, getOfflineQueue, syncOfflineQueue } from "@/lib/offlineSync";
+import PasswordInput from "@/components/PasswordInput";
 
 interface UserSession {
   id: string;
@@ -985,8 +986,8 @@ export default function ErpAppPage() {
                   <input type="email" value={uEmail} onChange={(e) => setUEmail(e.target.value)} placeholder="Email (OTP માટે)" className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <input required value={uPassword} onChange={(e) => setUPassword(e.target.value)} placeholder="પાસવર્ડ *" className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-                  <input maxLength={4} value={uPin} onChange={(e) => setUPin(e.target.value.replace(/\D/g, ""))} placeholder="4-Digit PIN (ઓપ્શનલ)" className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                  <PasswordInput required value={uPassword} onChange={(e) => setUPassword(e.target.value)} placeholder="પાસવર્ડ *" inputClassName="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                  <PasswordInput maxLength={4} value={uPin} onChange={(e) => setUPin(e.target.value.replace(/\D/g, ""))} placeholder="4-Digit PIN (ઓપ્શનલ)" inputClassName="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
                 </div>
                 <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
                   <input type="checkbox" checked={uViewAll} onChange={(e) => setUViewAll(e.target.checked)} />
@@ -1108,7 +1109,7 @@ export default function ErpAppPage() {
                   <input required value={cName} onChange={(e) => setCName(e.target.value)} placeholder="કંપનીનું નામ *" className="px-3 py-2 rounded-xl border text-sm" />
                   <input required value={cOwner} onChange={(e) => setCOwner(e.target.value)} placeholder="માલિકનું નામ *" className="px-3 py-2 rounded-xl border text-sm" />
                   <input required value={cPhone} onChange={(e) => setCPhone(e.target.value)} placeholder="મોબાઇલ *" className="px-3 py-2 rounded-xl border text-sm" />
-                  <input required value={cPass} onChange={(e) => setCPass(e.target.value)} placeholder="પાસવર્ડ *" className="px-3 py-2 rounded-xl border text-sm" />
+                  <PasswordInput required value={cPass} onChange={(e) => setCPass(e.target.value)} placeholder="પાસવર્ડ *" inputClassName="w-full px-3 py-2 rounded-xl border text-sm" />
                   <button className="py-2 rounded-xl bg-emerald-800 text-white font-bold text-sm">+ કંપની બનાવો</button>
                 </form>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1142,8 +1143,8 @@ export default function ErpAppPage() {
               className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3"
             >
               <h2 className="font-bold text-lg text-slate-900 flex items-center gap-2"><KeyRound className="w-5 h-5 text-emerald-700" /> પાસવર્ડ બદલો</h2>
-              <input required type="password" value={curPass} onChange={(e) => setCurPass(e.target.value)} placeholder="જૂનો પાસવર્ડ" className="w-full px-3 py-2.5 rounded-xl border text-sm" />
-              <input required type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="નવો પાસવર્ડ" className="w-full px-3 py-2.5 rounded-xl border text-sm" />
+              <PasswordInput required value={curPass} onChange={(e) => setCurPass(e.target.value)} placeholder="જૂનો પાસવર્ડ" inputClassName="w-full px-3 py-2.5 rounded-xl border text-sm" />
+              <PasswordInput required value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="નવો પાસવર્ડ" inputClassName="w-full px-3 py-2.5 rounded-xl border text-sm" />
               <button className="w-full py-2.5 rounded-xl bg-emerald-700 text-white font-bold text-sm">પાસવર્ડ અપડેટ કરો</button>
             </form>
 
@@ -1162,7 +1163,7 @@ export default function ErpAppPage() {
               className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3"
             >
               <h2 className="font-bold text-lg text-slate-900 flex items-center gap-2"><Settings className="w-5 h-5 text-emerald-700" /> 4-Digit PIN બદલો</h2>
-              <input required maxLength={4} value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))} placeholder="નવો 4-Digit PIN" className="w-full px-3 py-2.5 rounded-xl border text-center tracking-widest font-bold text-lg" />
+              <PasswordInput required maxLength={4} value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))} placeholder="નવો 4-Digit PIN" inputClassName="w-full px-3 py-2.5 rounded-xl border text-center tracking-widest font-bold text-lg" />
               <button className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-sm">નવો PIN સેવ કરો</button>
             </form>
           </div>

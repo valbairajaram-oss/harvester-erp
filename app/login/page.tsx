@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Tractor, Lock, KeyRound, ArrowLeft } from "lucide-react";
+import PasswordInput from "@/components/PasswordInput";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -154,15 +155,14 @@ export default function LoginPage() {
             </div>
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-1">4-Digit PIN</label>
-              <input
+              <PasswordInput
                 required
-                type="password"
                 inputMode="numeric"
                 maxLength={4}
                 value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
                 placeholder="••••"
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 text-center text-2xl tracking-[0.6em] font-bold focus:ring-2 focus:ring-emerald-600 outline-none"
+                inputClassName="w-full px-4 py-3 rounded-xl border border-slate-300 text-center text-2xl tracking-[0.6em] font-bold focus:ring-2 focus:ring-emerald-600 outline-none"
               />
             </div>
             <button
@@ -189,13 +189,12 @@ export default function LoginPage() {
             </div>
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-1">પાસવર્ડ</label>
-              <input
+              <PasswordInput
                 required
-                type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••"
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 outline-none"
+                inputClassName="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 outline-none"
               />
             </div>
             <button
@@ -215,28 +214,26 @@ export default function LoginPage() {
             </div>
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-1">નવો 4-Digit PIN</label>
-              <input
+              <PasswordInput
                 required
-                type="password"
                 inputMode="numeric"
                 maxLength={4}
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
                 placeholder="••••"
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 text-center text-2xl tracking-[0.6em] font-bold"
+                inputClassName="w-full px-4 py-3 rounded-xl border border-slate-300 text-center text-2xl tracking-[0.6em] font-bold"
               />
             </div>
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-1">PIN કન્ફર્મ કરો</label>
-              <input
+              <PasswordInput
                 required
-                type="password"
                 inputMode="numeric"
                 maxLength={4}
                 value={confirmPin}
                 onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ""))}
                 placeholder="••••"
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 text-center text-2xl tracking-[0.6em] font-bold"
+                inputClassName="w-full px-4 py-3 rounded-xl border border-slate-300 text-center text-2xl tracking-[0.6em] font-bold"
               />
             </div>
             <button
