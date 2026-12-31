@@ -1,0 +1,109 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/auth";
+
+export async function GET(req: NextRequest) {
+  const session = await getSessionUser();
+  if (!session) return NextResponse.json({ error: "લોગિન જરૂરી છે." }, { status: 401 });
+
+  const { searchParams } = new URL(req.url);
+  const fromDate = searchParams.get("fromDate");
+  const toDate = searchParams.get("toDate");
+  const machineId = searchParams.get("machineId");
+  const categoryType = searchParams.get("categoryType");
+  const userId = searchParams.get("userId");
+  const companyIdParam = searchParams.get("companyId");
+
+  const where: Record<string, unknown> = {};
+  if (session.role === "super_admin") {
+    if (companyIdParam) where.companyId = companyIdParam;
+  } else {
+    where.companyId = session.companyId;
+    if (session.role === "staff" && !session.canViewAll) {
+      where.paidByUserId = session.id;
+    }
+  }
+
+  if (fromDate || toDate) {
+    const dateFilter: Record<string, Date> = {};
+    if (fromDate) dateFilter.gte = new Date(fromDate);
+    if (toDate) {
+      const end = new Date(toDate);
+      end.setHours(23, 59, 59, 999);
+      dateFilter.lte = end;
+    }
+    where.date = dateFilter;
+  }
+  if (machineId) where.machineId = machineId;
+  if (categoryType) where.categoryType = categoryType;
+  if (userId) where.paidByUserId = userId;
+
+  const expenses = await prisma.expense.findMany({
+    where,
+    include: {
+      machine: { select: { id: true, name: true } },
+      paidBy: { select: { id: true, name: true } },
+      driver: { select: { id: true, name: true } },
+    },
+    orderBy: { date: "desc" },
+  });
+
+  return NextResponse.json({ expenses });
+}
+
+export async function POST(req: NextRequest) {
+  const session = await getSessionUser();
+  if (!session) return NextResponse.json({ error: "લોગિન જરૂરી છે." }, { status: 401 });
+
+  try {
+    const body = await req.json();
+    const {
+      date,
+      categoryType,
+      categoryLabel,
+      amount,
+      machineId,
+      driverId,
+      pumpName,
+      liters,
+      billNumber,
+      receiptPhotoUrl,
+      note,
+    } = body;
+
+    if (!categoryType || !amount) {
+      return NextResponse.json({ error: "ખર્ચની કેટેગરી અને રકમ નાખવી જરૂરી છે." }, { status: 400 });
+    }
+
+    const labelMap: Record<string, string> = {
+      diesel: "ડીઝલ",
+      food: "ખાવા-પીવાનો ખર્ચ",
+      driver_advance: "ડ્રાઈવર ઉપાડ",
+      spare_parts: "સ્પેર પાર્ટ્સ / રિપેરિંગ",
+      other: "અન્ય ખર્ચ",
+    };
+
+    const expense = await prisma.expense.create({
+      data: {
+        companyId: session.companyId,
+        date: date ? new Date(date) : new Date(),
+        categoryType,
+        categoryLabel: categoryLabel || labelMap[categoryType] || "અન્ય ખર્ચ",
+        amount: Number(amount),
+        machineId: machineId || session.assignedMachineId || null,
+        paidByUserId: session.id,
+        driverId: driverId || null,
+        pumpName: pumpName || null,
+        liters: liters ? Number(liters) : null,
+        billNumber: billNumber || null,
+        receiptPhotoUrl: receiptPhotoUrl || null,
+        note: note || null,
+      },
+    });
+
+    return NextResponse.json({ expense }, { status: 201 });
+  } catch (err) {
+    console.error("Expense POST error:", err);
+    return NextResponse.json({ error: "ખર્ચ એન્ટ્રી સેવ કરવામાં ભૂલ આવી." }, { status: 500 });
+  }
+}

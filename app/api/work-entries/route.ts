@@ -1,0 +1,205 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getSessionUser, isAdminRole } from "@/lib/auth";
+
+export async function GET(req: NextRequest) {
+  const session = await getSessionUser();
+  if (!session) return NextResponse.json({ error: "લોગિન જરૂરી છે." }, { status: 401 });
+
+  const { searchParams } = new URL(req.url);
+  const fromDate = searchParams.get("fromDate");
+  const toDate = searchParams.get("toDate");
+  const machineId = searchParams.get("machineId");
+  const cropName = searchParams.get("cropName");
+  const village = searchParams.get("village");
+  const userId = searchParams.get("userId");
+  const status = searchParams.get("status"); // pending | paid
+  const companyIdParam = searchParams.get("companyId");
+
+  const where: Record<string, unknown> = {};
+
+  if (session.role === "super_admin") {
+    if (companyIdParam) where.companyId = companyIdParam;
+  } else {
+    where.companyId = session.companyId;
+    if (session.role === "staff" && !session.canViewAll) {
+      where.OR = [{ createdByUserId: session.id }, { receivedByUserId: session.id }];
+    }
+  }
+
+  if (fromDate || toDate) {
+    const dateFilter: Record<string, Date> = {};
+    if (fromDate) dateFilter.gte = new Date(fromDate);
+    if (toDate) {
+      const end = new Date(toDate);
+      end.setHours(23, 59, 59, 999);
+      dateFilter.lte = end;
+    }
+    where.date = dateFilter;
+  }
+
+  if (machineId) where.machineId = machineId;
+  if (cropName) where.cropName = cropName;
+  if (village) where.village = village;
+  if (userId) where.OR = [{ createdByUserId: userId }, { receivedByUserId: userId }];
+  if (status === "pending") where.pendingAmount = { gt: 0 };
+  if (status === "paid") where.pendingAmount = { lte: 0 };
+
+  const entries = await prisma.workEntry.findMany({
+    where,
+    include: {
+      machine: { select: { id: true, name: true } },
+      createdBy: { select: { id: true, name: true } },
+      receivedBy: { select: { id: true, name: true } },
+    },
+    orderBy: { date: "desc" },
+  });
+
+  return NextResponse.json({ entries });
+}
+
+export async function POST(req: NextRequest) {
+  const session = await getSessionUser();
+  if (!session) return NextResponse.json({ error: "લોગિન જરૂરી છે." }, { status: 401 });
+
+  try {
+    const body = await req.json();
+    const {
+      date,
+      season,
+      farmerName,
+      farmerPhone,
+      village,
+      cropId,
+      cropName,
+      vigha,
+      rate,
+      paidAmount,
+      machineId,
+      receivedByUserId,
+      bookingId,
+      notes,
+    } = body;
+
+    if (!farmerName || !village || !cropName || !vigha || !rate) {
+      return NextResponse.json({ error: "ખેડૂતનું નામ, ગામ, પાક, વીઘા અને ભાવ જરૂરી છે." }, { status: 400 });
+    }
+
+    const totalAmount = Number(vigha) * Number(rate);
+    const paid = Number(paidAmount || 0);
+    const pendingAmount = Math.max(0, totalAmount - paid);
+
+    // Save or reuse permanent farmer contact for WhatsApp marketing
+    let farmer = await prisma.farmer.findFirst({
+      where: {
+        companyId: session.companyId,
+        name: String(farmerName).trim(),
+        village: String(village).trim(),
+      },
+    });
+
+    if (!farmer) {
+      farmer = await prisma.farmer.create({
+        data: {
+          companyId: session.companyId,
+          name: String(farmerName).trim(),
+          phone: farmerPhone ? String(farmerPhone).trim() : null,
+          village: String(village).trim(),
+        },
+      });
+    } else if (farmerPhone && !farmer.phone) {
+      await prisma.farmer.update({
+        where: { id: farmer.id },
+        data: { phone: String(farmerPhone).trim() },
+      });
+    }
+
+    const entry = await prisma.workEntry.create({
+      data: {
+        companyId: session.companyId,
+        date: date ? new Date(date) : new Date(),
+        season: season || "2026-Ghau",
+        farmerId: farmer.id,
+        farmerName: String(farmerName).trim(),
+        farmerPhone: farmerPhone ? String(farmerPhone).trim() : null,
+        village: String(village).trim(),
+        cropId: cropId || null,
+        cropName: String(cropName).trim(),
+        vigha: Number(vigha),
+        rate: Number(rate),
+        totalAmount,
+        paidAmount: paid,
+        pendingAmount,
+        machineId: machineId || session.assignedMachineId || null,
+        createdByUserId: session.id,
+        receivedByUserId: receivedByUserId || session.id,
+        notes: notes || null,
+      },
+    });
+
+    if (bookingId) {
+      await prisma.bookingTask.updateMany({
+        where: { id: String(bookingId), companyId: session.companyId },
+        data: { status: "completed" },
+      });
+    }
+
+    return NextResponse.json({ entry }, { status: 201 });
+  } catch (err) {
+    console.error("WorkEntry POST error:", err);
+    return NextResponse.json({ error: "કામની એન્ટ્રી સેવ કરવામાં ભૂલ આવી." }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const session = await getSessionUser();
+  if (!session || !isAdminRole(session.role)) {
+    return NextResponse.json(
+      { error: "જૂની એન્ટ્રી બદલવા માટે Admin ની મંજૂરી જરૂરી છે. કૃપા કરીને Edit Request મૂકો." },
+      { status: 403 }
+    );
+  }
+
+  const body = await req.json();
+  const { id, markPaid, vigha, rate, paidAmount, receivedByUserId, notes } = body;
+  if (!id) return NextResponse.json({ error: "Entry ID જરૂરી છે." }, { status: 400 });
+
+  const existing = await prisma.workEntry.findUnique({ where: { id } });
+  if (!existing) return NextResponse.json({ error: "એન્ટ્રી મળી નથી." }, { status: 404 });
+  if (session.role !== "super_admin" && existing.companyId !== session.companyId) {
+    return NextResponse.json({ error: "પરવાનગી નથી." }, { status: 403 });
+  }
+
+  if (markPaid) {
+    const updated = await prisma.workEntry.update({
+      where: { id },
+      data: {
+        paidAmount: existing.totalAmount,
+        pendingAmount: 0,
+        receivedByUserId: receivedByUserId || session.id,
+      },
+    });
+    return NextResponse.json({ entry: updated });
+  }
+
+  const newVigha = vigha !== undefined ? Number(vigha) : existing.vigha;
+  const newRate = rate !== undefined ? Number(rate) : existing.rate;
+  const newTotal = newVigha * newRate;
+  const newPaid = paidAmount !== undefined ? Number(paidAmount) : existing.paidAmount;
+  const newPending = Math.max(0, newTotal - newPaid);
+
+  const updated = await prisma.workEntry.update({
+    where: { id },
+    data: {
+      vigha: newVigha,
+      rate: newRate,
+      totalAmount: newTotal,
+      paidAmount: newPaid,
+      pendingAmount: newPending,
+      receivedByUserId: receivedByUserId || existing.receivedByUserId,
+      notes: notes !== undefined ? notes : existing.notes,
+    },
+  });
+
+  return NextResponse.json({ entry: updated });
+}

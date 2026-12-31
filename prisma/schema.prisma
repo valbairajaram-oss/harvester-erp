@@ -1,0 +1,278 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id               String               @id @default(cuid())
+  companyName      String
+  ownerName        String
+  phone            String
+  email            String?
+  subscriptionPlan String               @default("pro")
+  isActive         Boolean              @default(true)
+  createdAt        DateTime             @default(now())
+
+  users            User[]
+  drivers          Driver[]
+  machines         Machine[]
+  crops            Crop[]
+  villages         Village[]
+  farmers          Farmer[]
+  workEntries      WorkEntry[]
+  expenses         Expense[]
+  editRequests     EntryEditRequest[]
+  transfers        Transfer[]
+  bookings         BookingTask[]
+  maintenances     MachineMaintenance[]
+  galleryItems     GalleryItem[]
+}
+
+model User {
+  id                String             @id @default(cuid())
+  companyId         String
+  company           Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name              String
+  email             String?            @unique
+  phone             String             @unique
+  passwordHash      String
+  pinHash           String?
+  role              String             @default("staff") // super_admin | admin | staff
+  canViewAll        Boolean            @default(false) // Read-only View All for trusted senior staff
+  assignedMachineId String?
+  assignedMachine   Machine?           @relation(fields: [assignedMachineId], references: [id])
+  isActive          Boolean            @default(true)
+  forcePinReset     Boolean            @default(false)
+  createdAt         DateTime           @default(now())
+
+  passwordResets    PasswordReset[]
+  createdWorks      WorkEntry[]        @relation("WorkCreatedBy")
+  receivedWorks     WorkEntry[]        @relation("WorkReceivedBy")
+  paidExpenses      Expense[]          @relation("ExpensePaidBy")
+  transfersFrom     Transfer[]         @relation("TransferFrom")
+  transfersTo       Transfer[]         @relation("TransferTo")
+  transfersApproved Transfer[]         @relation("TransferApprovedBy")
+  editRequests      EntryEditRequest[] @relation("EditRequestedBy")
+  editReviews       EntryEditRequest[] @relation("EditReviewedBy")
+  assignedBookings  BookingTask[]      @relation("BookingStaff")
+}
+
+model PasswordReset {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  otpCode   String
+  purpose   String   @default("password") // password | pin
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Driver {
+  id                String    @id @default(cuid())
+  companyId         String
+  company           Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name              String
+  phone             String?
+  assignedMachineId String?
+  assignedMachine   Machine?  @relation(fields: [assignedMachineId], references: [id])
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+
+  expenses          Expense[]
+}
+
+model Machine {
+  id           String               @id @default(cuid())
+  companyId    String
+  company      Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name         String
+  model        String?
+  numberPlate  String?
+  isActive     Boolean              @default(true)
+  createdAt    DateTime             @default(now())
+
+  users        User[]
+  drivers      Driver[]
+  workEntries  WorkEntry[]
+  expenses     Expense[]
+  bookings     BookingTask[]
+  maintenances MachineMaintenance[]
+}
+
+model Crop {
+  id          String        @id @default(cuid())
+  companyId   String
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  defaultRate Float         @default(1000)
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+
+  workEntries WorkEntry[]
+  bookings    BookingTask[]
+}
+
+model Village {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  taluka    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model Farmer {
+  id          String        @id @default(cuid())
+  companyId   String
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  phone       String?
+  village     String
+  createdAt   DateTime      @default(now())
+
+  workEntries WorkEntry[]
+  bookings    BookingTask[]
+}
+
+model WorkEntry {
+  id                String   @id @default(cuid())
+  companyId         String
+  company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  date              DateTime @default(now())
+  season            String   @default("2026-Ghau")
+  farmerId          String?
+  farmer            Farmer?  @relation(fields: [farmerId], references: [id])
+  farmerName        String
+  farmerPhone       String?
+  village           String
+  cropId            String?
+  crop              Crop?    @relation(fields: [cropId], references: [id])
+  cropName          String
+  vigha             Float
+  rate              Float
+  totalAmount       Float
+  paidAmount        Float    @default(0)
+  pendingAmount     Float    @default(0)
+  machineId         String?
+  machine           Machine? @relation(fields: [machineId], references: [id])
+  createdByUserId   String
+  createdBy         User     @relation("WorkCreatedBy", fields: [createdByUserId], references: [id])
+  receivedByUserId  String
+  receivedBy        User     @relation("WorkReceivedBy", fields: [receivedByUserId], references: [id])
+  notes             String?
+  syncedAt          DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model Expense {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  date            DateTime @default(now())
+  categoryType    String   // diesel | food | driver_advance | spare_parts | other
+  categoryLabel   String
+  amount          Float
+  machineId       String?
+  machine         Machine? @relation(fields: [machineId], references: [id])
+  paidByUserId    String
+  paidBy          User     @relation("ExpensePaidBy", fields: [paidByUserId], references: [id])
+  driverId        String?
+  driver          Driver?  @relation(fields: [driverId], references: [id])
+  pumpName        String?
+  liters          Float?
+  billNumber      String?
+  receiptPhotoUrl String?
+  note            String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model EntryEditRequest {
+  id                  String    @id @default(cuid())
+  companyId           String
+  company             Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  entryType           String    // work | expense
+  entryId             String
+  requestedByUserId   String
+  requestedBy         User      @relation("EditRequestedBy", fields: [requestedByUserId], references: [id])
+  proposedChangesJson String    @db.Text
+  reason              String
+  status              String    @default("pending") // pending | approved | rejected
+  reviewedByUserId    String?
+  reviewedBy          User?     @relation("EditReviewedBy", fields: [reviewedByUserId], references: [id])
+  reviewedAt          DateTime?
+  createdAt           DateTime  @default(now())
+}
+
+model Transfer {
+  id               String    @id @default(cuid())
+  companyId        String
+  company          Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fromUserId       String
+  fromUser         User      @relation("TransferFrom", fields: [fromUserId], references: [id])
+  toUserId         String
+  toUser           User      @relation("TransferTo", fields: [toUserId], references: [id])
+  amount           Float
+  date             DateTime  @default(now())
+  status           String    @default("pending") // pending | approved | rejected
+  approvedByUserId String?
+  approvedBy       User?     @relation("TransferApprovedBy", fields: [approvedByUserId], references: [id])
+  approvedAt       DateTime?
+  note             String?
+  createdAt        DateTime  @default(now())
+}
+
+model BookingTask {
+  id                String   @id @default(cuid())
+  companyId         String
+  company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  farmerId          String?
+  farmer            Farmer?  @relation(fields: [farmerId], references: [id])
+  farmerName        String
+  phone             String
+  village           String
+  cropId            String?
+  crop              Crop?    @relation(fields: [cropId], references: [id])
+  cropName          String?
+  approxVigha       Float?
+  scheduledDate     DateTime @default(now())
+  assignedMachineId String?
+  assignedMachine   Machine? @relation(fields: [assignedMachineId], references: [id])
+  assignedStaffId   String?
+  assignedStaff     User?    @relation("BookingStaff", fields: [assignedStaffId], references: [id])
+  status            String   @default("pending") // pending | completed | cancelled
+  createdAt         DateTime @default(now())
+}
+
+model MachineMaintenance {
+  id           String    @id @default(cuid())
+  companyId    String
+  company      Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  machineId    String
+  machine      Machine   @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  serviceType  String
+  hourMeter    Float?
+  nextDueHours Float?
+  nextDueDate  DateTime?
+  cost         Float     @default(0)
+  note         String?
+  createdAt    DateTime  @default(now())
+}
+
+model GalleryItem {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title       String
+  category    String
+  imageUrl    String
+  description String?
+  createdAt   DateTime @default(now())
+}
