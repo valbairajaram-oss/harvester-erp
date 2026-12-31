@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Tractor, LogOut, PlusCircle, Receipt, CalendarCheck, CheckCircle2, XCircle,
   Download, Filter, Users, Settings, MessageCircle, Wifi, WifiOff, RefreshCw,
-  Shield, Wrench, PhoneCall, KeyRound, Edit3
+  Shield, Wrench, PhoneCall, KeyRound, Edit3, Loader2
 } from "lucide-react";
 import { enqueueOfflineItem, getOfflineQueue, syncOfflineQueue } from "@/lib/offlineSync";
 import PasswordInput from "@/components/PasswordInput";
@@ -36,6 +36,7 @@ export default function ErpAppPage() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"home" | "work" | "expense" | "bookings" | "approvals" | "reports" | "masters" | "profile">("home");
   const [toast, setToast] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [offlineCount, setOfflineCount] = useState(0);
 
@@ -220,156 +221,197 @@ export default function ErpAppPage() {
 
   const handleWorkSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const total = Number(wVigha) * Number(wRate);
-    const paid = Number(wPaid || 0);
-    const payload = {
-      farmerName: wFarmer,
-      farmerPhone: wPhone,
-      village: wVillage,
-      cropName: wCrop,
-      vigha: Number(wVigha),
-      rate: Number(wRate),
-      paidAmount: paid,
-      machineId: wMachine,
-      receivedByUserId: wReceivedBy || user?.id,
-      bookingId: wBookingId || undefined,
-    };
-
-    if (!navigator.onLine) {
-      enqueueOfflineItem("/api/work-entries", payload);
-      setOfflineCount(getOfflineQueue().length);
-      showMsg("નેટવર્ક નથી — એન્ટ્રી ઓફલાઇન સેવ થઈ ગઈ!");
-      return;
-    }
-
-    const res = await fetch("/api/work-entries", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      setLastWorkBill({
-        farmer: wFarmer,
-        phone: wPhone,
-        crop: wCrop,
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const total = Number(wVigha) * Number(wRate);
+      const paid = Number(wPaid || 0);
+      const payload = {
+        farmerName: wFarmer,
+        farmerPhone: wPhone,
+        village: wVillage,
+        cropName: wCrop,
         vigha: Number(wVigha),
         rate: Number(wRate),
-        total,
-        paid,
-        pending: Math.max(0, total - paid),
+        paidAmount: paid,
+        machineId: wMachine,
+        receivedByUserId: wReceivedBy || user?.id,
+        bookingId: wBookingId || undefined,
+      };
+
+      if (!navigator.onLine) {
+        enqueueOfflineItem("/api/work-entries", payload);
+        setOfflineCount(getOfflineQueue().length);
+        showMsg("નેટવર્ક નથી — એન્ટ્રી ઓફલાઇન સેવ થઈ ગઈ!");
+        return;
+      }
+
+      const res = await fetch("/api/work-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
       });
-      setWFarmer(""); setWPhone(""); setWVigha(""); setWPaid(""); setWBookingId("");
-      showMsg("નવી કામની એન્ટ્રી સેવ થઈ ગઈ!");
-      if (user) loadAll(user);
-    } else {
-      const err = await res.json();
-      showMsg(err.error || "ભૂલ આવી.");
+      if (res.ok) {
+        setLastWorkBill({
+          farmer: wFarmer,
+          phone: wPhone,
+          crop: wCrop,
+          vigha: Number(wVigha),
+          rate: Number(wRate),
+          total,
+          paid,
+          pending: Math.max(0, total - paid),
+        });
+        setWFarmer(""); setWPhone(""); setWVigha(""); setWPaid(""); setWBookingId("");
+        showMsg("નવી કામની એન્ટ્રી સેવ થઈ ગઈ!");
+        if (user) loadAll(user);
+      } else {
+        const err = await res.json();
+        showMsg(err.error || "ભૂલ આવી.");
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleExpenseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const payload = {
-      categoryType: eCat,
-      amount: Number(eAmount),
-      machineId: eMachine,
-      driverId: eCat === "driver_advance" ? eDriver : null,
-      pumpName: eCat === "diesel" ? ePump : null,
-      liters: eCat === "diesel" && eLiters ? Number(eLiters) : null,
-      billNumber: eCat === "diesel" ? eBillNo : null,
-      note: eNote,
-    };
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const payload = {
+        categoryType: eCat,
+        amount: Number(eAmount),
+        machineId: eMachine,
+        driverId: eCat === "driver_advance" ? eDriver : null,
+        pumpName: eCat === "diesel" ? ePump : null,
+        liters: eCat === "diesel" && eLiters ? Number(eLiters) : null,
+        billNumber: eCat === "diesel" ? eBillNo : null,
+        note: eNote,
+      };
 
-    if (!navigator.onLine) {
-      enqueueOfflineItem("/api/expenses", payload);
-      setOfflineCount(getOfflineQueue().length);
-      showMsg("ખર્ચ ઓફલાઇન સેવ થઈ ગયો!");
-      return;
-    }
+      if (!navigator.onLine) {
+        enqueueOfflineItem("/api/expenses", payload);
+        setOfflineCount(getOfflineQueue().length);
+        showMsg("ખર્ચ ઓફલાઇન સેવ થઈ ગયો!");
+        return;
+      }
 
-    const res = await fetch("/api/expenses", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      setEAmount(""); setEPump(""); setELiters(""); setEBillNo(""); setENote("");
-      showMsg("ખર્ચ એન્ટ્રી સેવ થઈ ગઈ!");
-      if (user) loadAll(user);
+      const res = await fetch("/api/expenses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        setEAmount(""); setEPump(""); setELiters(""); setEBillNo(""); setENote("");
+        showMsg("ખર્ચ એન્ટ્રી સેવ થઈ ગઈ!");
+        if (user) loadAll(user);
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleTransferSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch("/api/transfers", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ toUserId: tToUser, amount: Number(tAmount), note: tNote }),
-    });
-    if (res.ok) {
-      setTAmount(""); setTNote("");
-      showMsg("રોકડ જમા રિક્વેસ્ટ મોકલી! સામેવાળા Approve કરશે એટલે Confirm થશે.");
-      if (user) loadAll(user);
-    } else {
-      showMsg((await res.json()).error || "ભૂલ આવી.");
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/transfers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ toUserId: tToUser, amount: Number(tAmount), note: tNote }),
+      });
+      if (res.ok) {
+        setTAmount(""); setTNote("");
+        showMsg("રોકડ જમા રિક્વેસ્ટ મોકલી! સામેવાળા Approve કરશે એટલે Confirm થશે.");
+        if (user) loadAll(user);
+      } else {
+        showMsg((await res.json()).error || "ભૂલ આવી.");
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const approveTransfer = async (id: string, action: "approved" | "rejected") => {
-    const res = await fetch("/api/transfers", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, action }),
-    });
-    if (res.ok) {
-      showMsg(action === "approved" ? "રોકડ જમા મંજૂર (Confirm) થઈ!" : "રિક્વેસ્ટ રદ કરી.");
-      if (user) loadAll(user);
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/transfers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action }),
+      });
+      if (res.ok) {
+        showMsg(action === "approved" ? "રોકડ જમા મંજૂર (Confirm) થઈ!" : "રિક્વેસ્ટ રદ કરી.");
+        if (user) loadAll(user);
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const approveEditReq = async (id: string, action: "approved" | "rejected") => {
-    const res = await fetch("/api/edit-requests", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, action }),
-    });
-    if (res.ok) {
-      showMsg(action === "approved" ? "એડિટ રિક્વેસ્ટ મંજૂર થઈ!" : "રિક્વેસ્ટ રદ કરી.");
-      if (user) loadAll(user);
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/edit-requests", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action }),
+      });
+      if (res.ok) {
+        showMsg(action === "approved" ? "એડિટ રિક્વેસ્ટ મંજૂર થઈ!" : "રિક્વેસ્ટ રદ કરી.");
+        if (user) loadAll(user);
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const submitEditRequest = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editModal) return;
-    const proposedChanges =
-      editModal.type === "work" ? { paidAmount: Number(editNewAmount) } : { amount: Number(editNewAmount) };
-    const res = await fetch("/api/edit-requests", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        entryType: editModal.type,
-        entryId: editModal.id,
-        proposedChanges,
-        reason: editReason,
-      }),
-    });
-    if (res.ok) {
-      setEditModal(null); setEditNewAmount(""); setEditReason("");
-      showMsg("એડિટ રિક્વેસ્ટ Admin ને મોકલી દેવાઈ છે!");
-      if (user) loadAll(user);
+    if (!editModal || submitting) return;
+    setSubmitting(true);
+    try {
+      const proposedChanges =
+        editModal.type === "work" ? { paidAmount: Number(editNewAmount) } : { amount: Number(editNewAmount) };
+      const res = await fetch("/api/edit-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entryType: editModal.type,
+          entryId: editModal.id,
+          proposedChanges,
+          reason: editReason,
+        }),
+      });
+      if (res.ok) {
+        setEditModal(null); setEditNewAmount(""); setEditReason("");
+        showMsg("એડિટ રિક્વેસ્ટ Admin ને મોકલી દેવાઈ છે!");
+        if (user) loadAll(user);
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const markWorkPaid = async (id: string) => {
-    const res = await fetch("/api/work-entries", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, markPaid: true }),
-    });
-    if (res.ok) {
-      showMsg("બાકી પેમેન્ટ જમા (Done) થઈ ગયું!");
-      if (user) loadAll(user);
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/work-entries", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, markPaid: true }),
+      });
+      if (res.ok) {
+        showMsg("બાકી પેમેન્ટ જમા (Done) થઈ ગયું!");
+        if (user) loadAll(user);
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -445,8 +487,15 @@ export default function ErpAppPage() {
       </header>
 
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-emerald-900 text-white px-5 py-3 rounded-xl shadow-xl font-bold text-sm border border-amber-400">
-          {toast}
+        <div className="fixed top-5 right-5 z-50 bg-emerald-900 text-white px-5 py-3.5 rounded-xl shadow-2xl font-bold text-sm border border-amber-400 flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 text-amber-400 shrink-0" />
+          <span>{toast}</span>
+        </div>
+      )}
+
+      {submitting && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 text-white px-4 py-2 rounded-full shadow-lg text-xs font-bold flex items-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin text-amber-400" /> પ્રોસેસ થાય છે...
         </div>
       )}
 
