@@ -41,10 +41,21 @@ export async function GET(req: NextRequest) {
 
   const wb = XLSX.utils.book_new();
 
+  const locPrefs = session.locationPrefs || {
+    hideCountry: false,
+    hideState: false,
+    hideDistrict: false,
+    hideTaluka: false,
+  };
+
   const workRows = works.map((w) => ({
     Date: w.date.toISOString().slice(0, 10),
     Pak: w.cropName,
     "Khedut Name": w.farmerName,
+    ...(!locPrefs.hideCountry ? { Country: w.country || "" } : {}),
+    ...(!locPrefs.hideState ? { State: w.state || "" } : {}),
+    ...(!locPrefs.hideDistrict ? { District: w.district || "" } : {}),
+    ...(!locPrefs.hideTaluka ? { Taluka: w.taluka || "" } : {}),
     Village: w.village,
     Mobile: w.farmerPhone || "",
     Vigha: w.vigha,

@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "યુઝર મળ્યો નથી અથવા એકાઉન્ટ બંધ છે." }, { status: 401 });
   }
 
-  if (!user.pinHash || user.forcePinReset) {
+  if (!user.pinHash) {
     return NextResponse.json({ error: "કૃપા કરીને પહેલા પાસવર્ડથી લોગિન કરીને નવો PIN સેટ કરો." }, { status: 400 });
   }
 
@@ -43,11 +43,12 @@ export async function POST(req: NextRequest) {
     role: user.role as "super_admin" | "admin" | "staff",
     canViewAll: user.canViewAll,
     name: user.name,
-    pinVerified: true,
+    pinVerified: !user.forcePinReset,
   });
 
   const res = NextResponse.json({
     ok: true,
+    forcePinReset: user.forcePinReset,
     user: {
       id: user.id,
       name: user.name,

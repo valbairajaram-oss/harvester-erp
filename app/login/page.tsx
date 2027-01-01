@@ -31,6 +31,8 @@ export default function LoginPage() {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "લોગિન નિષ્ફળ.");
+      } else if (data.forcePinReset) {
+        setMode("set-pin");
       } else {
         router.push("/app");
       }
@@ -249,11 +251,6 @@ export default function LoginPage() {
           <Link href="/forgot-password" className="text-emerald-700 font-bold hover:underline">
             પાસવર્ડ કે PIN ભૂલી ગયા? (Email OTP)
           </Link>
-        </div>
-
-        <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
-          <strong>ડેમો લોગિન (PIN: 1234 / Pass: 123456):</strong><br />
-          Admin: <code>9876543210</code> | Senior Staff (View All): <code>9876500001</code> | Staff: <code>9876500002</code> | Super Admin: <code>9427771464</code>
         </div>
       </div>
     </div>

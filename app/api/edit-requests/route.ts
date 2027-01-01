@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdminRole } from "@/lib/auth";
+import { createActivityNotification } from "@/lib/notifications";
 
 export async function GET(req: NextRequest) {
   const session = await getSessionUser();
@@ -8,9 +9,15 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const companyIdParam = searchParams.get("companyId");
+  const onlyMine = searchParams.get("onlyMine") === "true";
 
   const where =
-    session.role === "super_admin"
+    onlyMine
+      ? {
+          companyId: session.role === "super_admin" && companyIdParam ? companyIdParam : session.companyId,
+          requestedByUserId: session.id,
+        }
+      : session.role === "super_admin"
       ? companyIdParam
         ? { companyId: companyIdParam }
         : {}
@@ -50,6 +57,21 @@ export async function POST(req: NextRequest) {
       status: "pending",
     },
   });
+
+  if (session.role === "staff") {
+    await createActivityNotification({
+      companyId: session.companyId,
+      actorUserId: session.id,
+      actorName: session.name,
+      actionType: "edit_request",
+      targetId: request.id,
+      title: `${session.name} એ ${entryType === "work" ? "કામની એન્ટ્રી" : "ખર્ચ એન્ટ્રી"} બદલવા રિક્વેસ્ટ મોકલી`,
+      detail: {
+        કારણ: String(reason).trim(),
+        ...(typeof proposedChanges === "object" ? proposedChanges : {}),
+      },
+    });
+  }
 
   return NextResponse.json({ request }, { status: 201 });
 }

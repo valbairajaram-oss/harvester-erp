@@ -103,7 +103,7 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { id, name, phone, email, role, canViewAll, assignedMachineId, isActive, forcePinReset, newPassword } = body;
+    const { id, name, phone, email, role, canViewAll, assignedMachineId, isActive, forcePinReset, resetPinToDefault, newPassword, companyId } = body;
     if (!id) return NextResponse.json({ error: "User ID જરૂરી છે." }, { status: 400 });
 
     const existing = await prisma.user.findUnique({ where: { id } });
@@ -120,8 +120,15 @@ export async function PATCH(req: NextRequest) {
     if (assignedMachineId !== undefined) updateData.assignedMachineId = assignedMachineId || null;
     if (isActive !== undefined) updateData.isActive = Boolean(isActive);
     if (forcePinReset !== undefined) updateData.forcePinReset = Boolean(forcePinReset);
+    if (resetPinToDefault) {
+      updateData.pinHash = await hashSecret("1234");
+      updateData.forcePinReset = true;
+    }
     if (session.role === "super_admin" && role && ["admin", "staff"].includes(role)) {
       updateData.role = role;
+    }
+    if (session.role === "super_admin" && companyId) {
+      updateData.companyId = String(companyId);
     }
     if (newPassword && String(newPassword).length >= 4) {
       updateData.passwordHash = await hashSecret(String(newPassword));

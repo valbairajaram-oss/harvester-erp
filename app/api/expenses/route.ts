@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdminRole } from "@/lib/auth";
+import { createActivityNotification } from "@/lib/notifications";
 
 export async function GET(req: NextRequest) {
   const session = await getSessionUser();
@@ -101,6 +102,24 @@ export async function POST(req: NextRequest) {
         note: note || null,
       },
     });
+
+    if (session.role === "staff") {
+      await createActivityNotification({
+        companyId: session.companyId,
+        actorUserId: session.id,
+        actorName: session.name,
+        actionType: "expense",
+        targetId: expense.id,
+        title: `${session.name} એ નવો ખર્ચ ઉમેર્યો (${expense.categoryLabel} - ₹${expense.amount})`,
+        detail: {
+          કેટેગરી: expense.categoryLabel,
+          રકમ: `₹${expense.amount}`,
+          ...(expense.pumpName ? { પંપ: expense.pumpName } : {}),
+          ...(expense.liters ? { લિટર: expense.liters } : {}),
+          ...(expense.note ? { નોંધ: expense.note } : {}),
+        },
+      });
+    }
 
     return NextResponse.json({ expense }, { status: 201 });
   } catch (err) {

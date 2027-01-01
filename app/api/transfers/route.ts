@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdminRole } from "@/lib/auth";
+import { createActivityNotification } from "@/lib/notifications";
 
 export async function GET(req: NextRequest) {
   const session = await getSessionUser();
@@ -8,9 +9,15 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const companyIdParam = searchParams.get("companyId");
+  const onlyMine = searchParams.get("onlyMine") === "true";
 
   const where: Record<string, unknown> =
-    session.role === "super_admin"
+    onlyMine
+      ? {
+          companyId: session.role === "super_admin" && companyIdParam ? companyIdParam : session.companyId,
+          OR: [{ fromUserId: session.id }, { toUserId: session.id }],
+        }
+      : session.role === "super_admin"
       ? companyIdParam
         ? { companyId: companyIdParam }
         : {}
@@ -57,6 +64,21 @@ export async function POST(req: NextRequest) {
       note: note || null,
     },
   });
+
+  if (session.role === "staff") {
+    await createActivityNotification({
+      companyId: session.companyId,
+      actorUserId: session.id,
+      actorName: session.name,
+      actionType: "transfer",
+      targetId: transfer.id,
+      title: `${session.name} એ ₹${transfer.amount} રોકડ જમા રિક્વેસ્ટ મોકલી`,
+      detail: {
+        રકમ: `₹${transfer.amount}`,
+        ...(transfer.note ? { નોંધ: transfer.note } : {}),
+      },
+    });
+  }
 
   return NextResponse.json({ transfer }, { status: 201 });
 }

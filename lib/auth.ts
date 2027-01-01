@@ -57,6 +57,23 @@ export async function getSessionUser() {
 
   if (!user || !user.isActive || !user.company.isActive) return null;
 
+  let locationPrefs = {
+    defaultCountry: "ભારત",
+    defaultState: "ગુજરાત",
+    defaultDistrict: "",
+    defaultTaluka: "",
+    defaultVillage: "",
+    hideCountry: false,
+    hideState: false,
+    hideDistrict: false,
+    hideTaluka: false,
+  };
+  if (user.locationPrefsJson) {
+    try {
+      locationPrefs = { ...locationPrefs, ...JSON.parse(user.locationPrefsJson) };
+    } catch {}
+  }
+
   return {
     id: user.id,
     companyId: user.companyId,
@@ -71,6 +88,7 @@ export async function getSessionUser() {
     hasPin: Boolean(user.pinHash),
     forcePinReset: user.forcePinReset,
     pinVerified: Boolean(payload.pinVerified),
+    locationPrefs,
   };
 }
 

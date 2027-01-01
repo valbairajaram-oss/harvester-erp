@@ -21,6 +21,10 @@ model Company {
   drivers          Driver[]
   machines         Machine[]
   crops            Crop[]
+  countries        Country[]
+  states           State[]
+  districts        District[]
+  talukas          Taluka[]
   villages         Village[]
   farmers          Farmer[]
   workEntries      WorkEntry[]
@@ -30,6 +34,7 @@ model Company {
   bookings         BookingTask[]
   maintenances     MachineMaintenance[]
   galleryItems     GalleryItem[]
+  notifications    ActivityNotification[]
 }
 
 model User {
@@ -47,6 +52,7 @@ model User {
   assignedMachine   Machine?           @relation(fields: [assignedMachineId], references: [id])
   isActive          Boolean            @default(true)
   forcePinReset     Boolean            @default(false)
+  locationPrefsJson String?            @db.Text
   createdAt         DateTime           @default(now())
 
   passwordResets    PasswordReset[]
@@ -117,10 +123,62 @@ model Crop {
   bookings    BookingTask[]
 }
 
+model Country {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  states    State[]
+}
+
+model State {
+  id        String     @id @default(cuid())
+  companyId String
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  countryId String?
+  country   Country?   @relation(fields: [countryId], references: [id])
+  name      String
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+
+  districts District[]
+}
+
+model District {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stateId   String?
+  state     State?   @relation(fields: [stateId], references: [id])
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  talukas   Taluka[]
+}
+
+model Taluka {
+  id         String    @id @default(cuid())
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  districtId String?
+  district   District? @relation(fields: [districtId], references: [id])
+  name       String
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+
+  villages   Village[]
+}
+
 model Village {
   id        String   @id @default(cuid())
   companyId String
   company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  talukaId  String?
+  talukaRef Taluka?  @relation(fields: [talukaId], references: [id])
   name      String
   taluka    String?
   isActive  Boolean  @default(true)
@@ -133,6 +191,10 @@ model Farmer {
   company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name        String
   phone       String?
+  country     String?
+  state       String?
+  district    String?
+  taluka      String?
   village     String
   createdAt   DateTime      @default(now())
 
@@ -150,6 +212,10 @@ model WorkEntry {
   farmer            Farmer?  @relation(fields: [farmerId], references: [id])
   farmerName        String
   farmerPhone       String?
+  country           String?
+  state             String?
+  district          String?
+  taluka            String?
   village           String
   cropId            String?
   crop              Crop?    @relation(fields: [cropId], references: [id])
@@ -237,6 +303,10 @@ model BookingTask {
   farmer            Farmer?  @relation(fields: [farmerId], references: [id])
   farmerName        String
   phone             String
+  country           String?
+  state             String?
+  district          String?
+  taluka            String?
   village           String
   cropId            String?
   crop              Crop?    @relation(fields: [cropId], references: [id])
@@ -274,5 +344,20 @@ model GalleryItem {
   category    String
   imageUrl    String
   description String?
+  createdAt   DateTime @default(now())
+}
+
+model ActivityNotification {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actorUserId String
+  actorName   String
+  actionType  String   // booking | work | expense | transfer | edit_request
+  targetId    String?
+  title       String
+  detailJson  String   @db.Text
+  isRead      Boolean  @default(false)
+  expiresAt   DateTime
   createdAt   DateTime @default(now())
 }

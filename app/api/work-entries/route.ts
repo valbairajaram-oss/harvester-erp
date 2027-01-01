@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdminRole } from "@/lib/auth";
+import { createActivityNotification } from "@/lib/notifications";
 
 export async function GET(req: NextRequest) {
   const session = await getSessionUser();
@@ -70,6 +71,10 @@ export async function POST(req: NextRequest) {
       season,
       farmerName,
       farmerPhone,
+      country,
+      state,
+      district,
+      taluka,
       village,
       cropId,
       cropName,
@@ -105,6 +110,10 @@ export async function POST(req: NextRequest) {
           companyId: session.companyId,
           name: String(farmerName).trim(),
           phone: farmerPhone ? String(farmerPhone).trim() : null,
+          country: country || null,
+          state: state || null,
+          district: district || null,
+          taluka: taluka || null,
           village: String(village).trim(),
         },
       });
@@ -123,6 +132,10 @@ export async function POST(req: NextRequest) {
         farmerId: farmer.id,
         farmerName: String(farmerName).trim(),
         farmerPhone: farmerPhone ? String(farmerPhone).trim() : null,
+        country: country || null,
+        state: state || null,
+        district: district || null,
+        taluka: taluka || null,
         village: String(village).trim(),
         cropId: cropId || null,
         cropName: String(cropName).trim(),
@@ -145,6 +158,26 @@ export async function POST(req: NextRequest) {
       await prisma.bookingTask.updateMany({
         where: { id: String(bookingId), companyId: session.companyId },
         data: { status: "completed" },
+      });
+    }
+
+    if (session.role === "staff") {
+      await createActivityNotification({
+        companyId: session.companyId,
+        actorUserId: session.id,
+        actorName: session.name,
+        actionType: "work",
+        targetId: entry.id,
+        title: `${session.name} એ નવી કામની એન્ટ્રી ઉમેરી (${entry.farmerName} - ₹${entry.totalAmount})`,
+        detail: {
+          ખેડૂત: entry.farmerName,
+          ગામ: entry.village,
+          પાક: entry.cropName,
+          વીઘા: entry.vigha,
+          કુલ_રકમ: `₹${entry.totalAmount}`,
+          મળેલ_રકમ: `₹${entry.paidAmount}`,
+          બાકી_રકમ: `₹${entry.pendingAmount}`,
+        },
       });
     }
 
@@ -190,6 +223,23 @@ export async function PATCH(req: NextRequest) {
         receivedByUserId: receiver,
       },
     });
+    if (session.role === "staff") {
+      await createActivityNotification({
+        companyId: session.companyId,
+        actorUserId: session.id,
+        actorName: session.name,
+        actionType: "work",
+        targetId: updated.id,
+        title: `${session.name} એ ₹${added} ઉઘરાણી જમા કરી (${updated.farmerName})`,
+        detail: {
+          ખેડૂત: updated.farmerName,
+          આજે_જમા: `₹${added}`,
+          કુલ_મળેલ: `₹${updatedPaid}`,
+          હવે_બાકી: `₹${updatedPending}`,
+        },
+      });
+    }
+
     return NextResponse.json({ entry: updated });
   }
 
