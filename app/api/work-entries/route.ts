@@ -15,14 +15,15 @@ export async function GET(req: NextRequest) {
   const userId = searchParams.get("userId");
   const status = searchParams.get("status"); // pending | paid
   const companyIdParam = searchParams.get("companyId");
+  const onlyMine = searchParams.get("onlyMine") === "true";
 
   const where: Record<string, unknown> = {};
 
-  if (session.role === "super_admin") {
+  if (session.role === "super_admin" && !onlyMine) {
     if (companyIdParam) where.companyId = companyIdParam;
   } else {
     where.companyId = session.companyId;
-    if (session.role === "staff" && !session.canViewAll) {
+    if (onlyMine || (session.role === "staff" && !session.canViewAll)) {
       where.OR = [{ createdByUserId: session.id }, { receivedByUserId: session.id }];
     }
   }
@@ -132,7 +133,10 @@ export async function POST(req: NextRequest) {
         pendingAmount,
         machineId: machineId || session.assignedMachineId || null,
         createdByUserId: session.id,
-        receivedByUserId: receivedByUserId || session.id,
+        receivedByUserId:
+          session.role === "staff" && !session.canViewAll
+            ? session.id
+            : receivedByUserId || session.id,
         notes: notes || null,
       },
     });
@@ -153,15 +157,10 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   const session = await getSessionUser();
-  if (!session || !isAdminRole(session.role)) {
-    return NextResponse.json(
-      { error: "જૂની એન્ટ્રી બદલવા માટે Admin ની મંજૂરી જરૂરી છે. કૃપા કરીને Edit Request મૂકો." },
-      { status: 403 }
-    );
-  }
+  if (!session) return NextResponse.json({ error: "લોગિન જરૂરી છે." }, { status: 401 });
 
   const body = await req.json();
-  const { id, markPaid, vigha, rate, paidAmount, receivedByUserId, notes } = body;
+  const { id, markPaid, addPaymentAmount, vigha, rate, paidAmount, receivedByUserId, notes } = body;
   if (!id) return NextResponse.json({ error: "Entry ID જરૂરી છે." }, { status: 400 });
 
   const existing = await prisma.workEntry.findUnique({ where: { id } });
@@ -170,16 +169,35 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "પરવાનગી નથી." }, { status: 403 });
   }
 
-  if (markPaid) {
+  // Staff AND Admin can record partial or full payment collection on pending entries
+  if (markPaid || addPaymentAmount !== undefined) {
+    const added = addPaymentAmount !== undefined ? Number(addPaymentAmount) : existing.pendingAmount;
+    if (added <= 0) {
+      return NextResponse.json({ error: "માન્ય રકમ નાખો." }, { status: 400 });
+    }
+    const updatedPaid = Math.min(existing.totalAmount, existing.paidAmount + added);
+    const updatedPending = Math.max(0, existing.totalAmount - updatedPaid);
+    const receiver =
+      session.role === "staff" && !session.canViewAll
+        ? session.id
+        : receivedByUserId || session.id;
+
     const updated = await prisma.workEntry.update({
       where: { id },
       data: {
-        paidAmount: existing.totalAmount,
-        pendingAmount: 0,
-        receivedByUserId: receivedByUserId || session.id,
+        paidAmount: updatedPaid,
+        pendingAmount: updatedPending,
+        receivedByUserId: receiver,
       },
     });
     return NextResponse.json({ entry: updated });
+  }
+
+  if (!isAdminRole(session.role)) {
+    return NextResponse.json(
+      { error: "જૂની એન્ટ્રી બદલવા માટે Admin ની મંજૂરી જરૂરી છે. કૃપા કરીને Edit Request મૂકો." },
+      { status: 403 }
+    );
   }
 
   const newVigha = vigha !== undefined ? Number(vigha) : existing.vigha;
@@ -202,4 +220,19 @@ export async function PATCH(req: NextRequest) {
   });
 
   return NextResponse.json({ entry: updated });
+}
+
+export async function DELETE(req: NextRequest) {
+  const session = await getSessionUser();
+  if (!session || !isAdminRole(session.role)) {
+    return NextResponse.json({ error: "માત્ર Admin / Super Admin જ એન્ટ્રી ડિલીટ કરી શકે." }, { status: 403 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const id = searchParams.get("id");
+  if (!id) return NextResponse.json({ error: "Entry ID જરૂરી છે." }, { status: 400 });
+
+  const where = session.role === "super_admin" ? { id } : { id, companyId: session.companyId };
+  await prisma.workEntry.deleteMany({ where });
+  return NextResponse.json({ ok: true });
 }

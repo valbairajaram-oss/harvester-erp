@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
         ? { companyId: companyIdParam }
         : {}
       : session.role === "admin" || session.canViewAll
-      ? { companyId: session.companyId }
+      ? { companyId: session.companyId, role: { not: "super_admin" } }
       : { id: session.id };
 
   const users = await prisma.user.findMany({
@@ -108,8 +108,8 @@ export async function PATCH(req: NextRequest) {
 
     const existing = await prisma.user.findUnique({ where: { id } });
     if (!existing) return NextResponse.json({ error: "યુઝર મળ્યો નથી." }, { status: 404 });
-    if (session.role !== "super_admin" && existing.companyId !== session.companyId) {
-      return NextResponse.json({ error: "અન્ય કંપનીના યુઝર એડિટ ન કરી શકાય." }, { status: 403 });
+    if (session.role !== "super_admin" && (existing.companyId !== session.companyId || existing.role === "super_admin")) {
+      return NextResponse.json({ error: "પરવાનગી નથી." }, { status: 403 });
     }
 
     const updateData: Record<string, unknown> = {};
@@ -163,8 +163,8 @@ export async function DELETE(req: NextRequest) {
 
   const existing = await prisma.user.findUnique({ where: { id } });
   if (!existing) return NextResponse.json({ error: "યુઝર મળ્યો નથી." }, { status: 404 });
-  if (session.role !== "super_admin" && existing.companyId !== session.companyId) {
-    return NextResponse.json({ error: "અન્ય કંપનીના યુઝર ડિલીટ ન કરી શકાય." }, { status: 403 });
+  if (session.role !== "super_admin" && (existing.companyId !== session.companyId || existing.role === "super_admin")) {
+    return NextResponse.json({ error: "પરવાનગી નથી." }, { status: 403 });
   }
 
   await prisma.user.update({

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isAdminRole } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
   const session = await getSessionUser();
@@ -13,13 +13,14 @@ export async function GET(req: NextRequest) {
   const categoryType = searchParams.get("categoryType");
   const userId = searchParams.get("userId");
   const companyIdParam = searchParams.get("companyId");
+  const onlyMine = searchParams.get("onlyMine") === "true";
 
   const where: Record<string, unknown> = {};
-  if (session.role === "super_admin") {
+  if (session.role === "super_admin" && !onlyMine) {
     if (companyIdParam) where.companyId = companyIdParam;
   } else {
     where.companyId = session.companyId;
-    if (session.role === "staff" && !session.canViewAll) {
+    if (onlyMine || (session.role === "staff" && !session.canViewAll)) {
       where.paidByUserId = session.id;
     }
   }
@@ -106,4 +107,42 @@ export async function POST(req: NextRequest) {
     console.error("Expense POST error:", err);
     return NextResponse.json({ error: "ખર્ચ એન્ટ્રી સેવ કરવામાં ભૂલ આવી." }, { status: 500 });
   }
+}
+
+export async function PATCH(req: NextRequest) {
+  const session = await getSessionUser();
+  if (!session || !isAdminRole(session.role)) {
+    return NextResponse.json({ error: "માત્ર Admin / Super Admin જ એડિટ કરી શકે." }, { status: 403 });
+  }
+
+  const { id, amount, note, pumpName, liters, billNumber } = await req.json();
+  if (!id) return NextResponse.json({ error: "Expense ID જરૂરી છે." }, { status: 400 });
+
+  const where = session.role === "super_admin" ? { id } : { id, companyId: session.companyId };
+  await prisma.expense.updateMany({
+    where,
+    data: {
+      ...(amount !== undefined ? { amount: Number(amount) } : {}),
+      ...(note !== undefined ? { note } : {}),
+      ...(pumpName !== undefined ? { pumpName } : {}),
+      ...(liters !== undefined ? { liters: liters ? Number(liters) : null } : {}),
+      ...(billNumber !== undefined ? { billNumber } : {}),
+    },
+  });
+  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(req: NextRequest) {
+  const session = await getSessionUser();
+  if (!session || !isAdminRole(session.role)) {
+    return NextResponse.json({ error: "માત્ર Admin / Super Admin જ ડિલીટ કરી શકે." }, { status: 403 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const id = searchParams.get("id");
+  if (!id) return NextResponse.json({ error: "Expense ID જરૂરી છે." }, { status: 400 });
+
+  const where = session.role === "super_admin" ? { id } : { id, companyId: session.companyId };
+  await prisma.expense.deleteMany({ where });
+  return NextResponse.json({ ok: true });
 }

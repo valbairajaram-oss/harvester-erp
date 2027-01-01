@@ -8,9 +8,13 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status") || "pending";
+  const companyId =
+    session.role === "super_admin" && searchParams.get("companyId")
+      ? searchParams.get("companyId")!
+      : session.companyId;
 
   const where: Record<string, unknown> = {
-    companyId: session.companyId,
+    companyId,
     status,
   };
 
@@ -81,14 +85,41 @@ export async function PATCH(req: NextRequest) {
   const session = await getSessionUser();
   if (!session) return NextResponse.json({ error: "લોગિન જરૂરી છે." }, { status: 401 });
 
-  const { id, status } = await req.json();
-  if (!id || !["pending", "completed", "cancelled"].includes(status)) {
-    return NextResponse.json({ error: "માન્ય ID અને સ્ટેટસ જરૂરી છે." }, { status: 400 });
+  const { id, status, farmerName, phone, village, cropName, approxVigha, assignedMachineId, assignedStaffId } = await req.json();
+  if (!id) {
+    return NextResponse.json({ error: "માન્ય ID જરૂરી છે." }, { status: 400 });
+  }
+  if (status && !["pending", "completed", "cancelled"].includes(status)) {
+    return NextResponse.json({ error: "માન્ય સ્ટેટસ જરૂરી છે." }, { status: 400 });
   }
 
   await prisma.bookingTask.updateMany({
     where: { id, companyId: session.companyId },
-    data: { status },
+    data: {
+      ...(status ? { status } : {}),
+      ...(farmerName !== undefined ? { farmerName: String(farmerName).trim() } : {}),
+      ...(phone !== undefined ? { phone: String(phone).trim() } : {}),
+      ...(village !== undefined ? { village: String(village).trim() } : {}),
+      ...(cropName !== undefined ? { cropName } : {}),
+      ...(approxVigha !== undefined ? { approxVigha: approxVigha ? Number(approxVigha) : null } : {}),
+      ...(assignedMachineId !== undefined ? { assignedMachineId: assignedMachineId || null } : {}),
+      ...(assignedStaffId !== undefined ? { assignedStaffId: assignedStaffId || null } : {}),
+    },
+  });
+
+  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(req: NextRequest) {
+  const session = await getSessionUser();
+  if (!session) return NextResponse.json({ error: "લોગિન જરૂરી છે." }, { status: 401 });
+
+  const { searchParams } = new URL(req.url);
+  const id = searchParams.get("id");
+  if (!id) return NextResponse.json({ error: "Booking ID જરૂરી છે." }, { status: 400 });
+
+  await prisma.bookingTask.deleteMany({
+    where: { id, companyId: session.companyId },
   });
 
   return NextResponse.json({ ok: true });

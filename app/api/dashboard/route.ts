@@ -11,8 +11,9 @@ export async function GET(req: NextRequest) {
     session.role === "super_admin" && searchParams.get("companyId")
       ? searchParams.get("companyId")!
       : session.companyId;
+  const onlyMine = searchParams.get("onlyMine") === "true";
 
-  const canSeeAll = session.role === "super_admin" || session.role === "admin" || session.canViewAll;
+  const canSeeAll = !onlyMine && (session.role === "super_admin" || session.role === "admin" || session.canViewAll);
 
   const [works, expenses, transfers, users, machines, maintenances, pendingBookingsCount] = await Promise.all([
     prisma.workEntry.findMany({
@@ -27,7 +28,9 @@ export async function GET(req: NextRequest) {
       where: { companyId },
     }),
     prisma.user.findMany({
-      where: canSeeAll ? { companyId, isActive: true } : { id: session.id },
+      where: canSeeAll
+        ? { companyId, isActive: true, ...(session.role !== "super_admin" ? { role: { not: "super_admin" } } : {}) }
+        : { id: session.id },
       select: { id: true, name: true, role: true },
     }),
     prisma.machine.findMany({

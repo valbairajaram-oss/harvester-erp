@@ -2,13 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdminRole } from "@/lib/auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const session = await getSessionUser();
   if (!session) return NextResponse.json({ error: "લોગિન જરૂરી છે." }, { status: 401 });
 
+  const { searchParams } = new URL(req.url);
+  const companyIdParam = searchParams.get("companyId");
+
   const where: Record<string, unknown> =
     session.role === "super_admin"
-      ? {}
+      ? companyIdParam
+        ? { companyId: companyIdParam }
+        : {}
       : session.role === "admin" || session.canViewAll
       ? { companyId: session.companyId }
       : {

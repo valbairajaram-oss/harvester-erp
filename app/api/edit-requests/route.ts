@@ -2,13 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdminRole } from "@/lib/auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const session = await getSessionUser();
   if (!session) return NextResponse.json({ error: "લોગિન જરૂરી છે." }, { status: 401 });
 
+  const { searchParams } = new URL(req.url);
+  const companyIdParam = searchParams.get("companyId");
+
   const where =
     session.role === "super_admin"
-      ? {}
+      ? companyIdParam
+        ? { companyId: companyIdParam }
+        : {}
       : isAdminRole(session.role) || session.canViewAll
       ? { companyId: session.companyId }
       : { companyId: session.companyId, requestedByUserId: session.id };
@@ -91,6 +96,10 @@ export async function PATCH(req: NextRequest) {
         await tx.workEntry.update({
           where: { id: work.id },
           data: {
+            farmerName: changes.farmerName !== undefined ? String(changes.farmerName) : work.farmerName,
+            farmerPhone: changes.farmerPhone !== undefined ? String(changes.farmerPhone) : work.farmerPhone,
+            village: changes.village !== undefined ? String(changes.village) : work.village,
+            cropName: changes.cropName !== undefined ? String(changes.cropName) : work.cropName,
             vigha,
             rate,
             totalAmount,
