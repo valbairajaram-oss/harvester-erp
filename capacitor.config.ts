@@ -1,10 +1,10 @@
 const config = {
   appId: "com.mahadev.harvestererp",
-  appName: "Harvester ERP",
-  webDir: "out",
+  appName: "Mahadev Harvester",
+  webDir: "public",
   server: {
-    // For live Next.js full-stack (API + Frontend in 1 setup), point Android APK to your deployed server URL:
-    // url: "https://your-harvester-erp-domain.com/login",
+    url: "https://harvester-erp.vercel.app/login",
+    cleartext: true,
     androidScheme: "https",
   },
 };
