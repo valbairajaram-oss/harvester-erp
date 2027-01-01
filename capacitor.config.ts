@@ -1,6 +1,6 @@
 const config = {
   appId: "com.mahadev.harvestererp",
-  appName: "Mahadev Harvester",
+  appName: "Harvester ERP",
   webDir: "public",
   server: {
     url: "https://harvester-erp.vercel.app/login",

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Mahadev Harvester</string>
-    <string name="title_activity_main">Mahadev Harvester</string>
+    <string name="app_name">Harvester ERP</string>
+    <string name="title_activity_main">Harvester ERP</string>
     <string name="package_name">com.mahadev.harvestererp</string>
     <string name="custom_url_scheme">com.mahadev.harvestererp</string>
 </resources>
