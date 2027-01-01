@@ -30,6 +30,9 @@ jobs:
       - name: Accept Android SDK Licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
       - name: Build Debug APK
         working-directory: android
         run: |
