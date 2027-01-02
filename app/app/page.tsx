@@ -3221,49 +3221,64 @@ export default function ErpAppPage() {
                   </label>
                 </div>
               </div>
-              <button disabled={submitting} className="px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm">
+              <button disabled={submitting} className="px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm inline-flex items-center gap-2">
+                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 લોકેશન સેટિંગ્સ સેવ કરો
               </button>
             </form>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <form
-              onSubmit={async (e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
-                const res = await fetch("/api/auth/password/change", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ currentPassword: curPass, newPassword: newPass }),
+                runWithLoader(async () => {
+                  const res = await fetch("/api/auth/password/change", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ currentPassword: curPass, newPassword: newPass }),
+                  });
+                  const d = await res.json().catch(() => ({}));
+                  showMsg(res.ok ? (d.message || "પાસવર્ડ અપડેટ થઈ ગયો!") : (d.error || "પાસવર્ડ બદલવામાં ભૂલ આવી."));
+                  if (res.ok) { setCurPass(""); setNewPass(""); }
                 });
-                const d = await res.json();
-                showMsg(res.ok ? d.message : d.error);
-                if (res.ok) { setCurPass(""); setNewPass(""); }
               }}
               className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3"
             >
               <h2 className="font-bold text-lg text-slate-900 flex items-center gap-2"><KeyRound className="w-5 h-5 text-emerald-700" /> પાસવર્ડ બદલો</h2>
               <PasswordInput required value={curPass} onChange={(e) => setCurPass(e.target.value)} placeholder="જૂનો પાસવર્ડ" inputClassName="w-full px-3 py-2.5 rounded-xl border text-sm" />
               <PasswordInput required value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="નવો પાસવર્ડ" inputClassName="w-full px-3 py-2.5 rounded-xl border text-sm" />
-              <button className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm">પાસવર્ડ અપડેટ કરો</button>
+              <button disabled={submitting} className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm flex items-center justify-center gap-2">
+                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {submitting ? "અપડેટ થાય છે..." : "પાસવર્ડ અપડેટ કરો"}
+              </button>
             </form>
 
             <form
-              onSubmit={async (e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
-                const res = await fetch("/api/auth/pin/setup", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ pin: newPin }),
+                if (!/^\d{4}$/.test(newPin)) {
+                  showMsg("કૃપા કરીને બરાબર ૪ આંકડાનો PIN નાખો.");
+                  return;
+                }
+                runWithLoader(async () => {
+                  const res = await fetch("/api/auth/pin/setup", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ pin: newPin }),
+                  });
+                  const d = await res.json().catch(() => ({}));
+                  showMsg(res.ok ? "નવો 4-Digit PIN સેટ થઈ ગયો!" : (d.error || "PIN સેટ કરવામાં ભૂલ આવી."));
+                  if (res.ok) setNewPin("");
                 });
-                const d = await res.json();
-                showMsg(res.ok ? "નવો 4-Digit PIN સેટ થઈ ગયો!" : d.error);
-                if (res.ok) setNewPin("");
               }}
               className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3"
             >
               <h2 className="font-bold text-lg text-slate-900 flex items-center gap-2"><Settings className="w-5 h-5 text-emerald-700" /> 4-Digit PIN બદલો</h2>
               <PasswordInput required maxLength={4} value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))} placeholder="નવો 4-Digit PIN" inputClassName="w-full px-3 py-2.5 rounded-xl border text-center tracking-widest font-bold text-lg" />
-              <button className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-sm">નવો PIN સેવ કરો</button>
+              <button disabled={submitting} className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-sm flex items-center justify-center gap-2">
+                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {submitting ? "સેવ થાય છે..." : "નવો PIN સેવ કરો"}
+              </button>
             </form>
           </div>
           </div>
