@@ -109,7 +109,7 @@ export default function LoginPage() {
           </div>
           <div>
             <h1 className="text-xl font-extrabold text-slate-900">Harvester ERP લોગિન</h1>
-            <p className="text-xs text-slate-500">એડમિન, સુપર એડમિન અને સ્ટાફ પોર્ટલ</p>
+            <p className="text-xs text-slate-500">એડમિન અને સ્ટાફ પોર્ટલ</p>
           </div>
         </div>
 
@@ -118,18 +118,16 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => { setMode("pin"); setError(""); }}
-              className={`py-2 rounded-lg text-sm font-bold transition ${
-                mode === "pin" ? "bg-white text-emerald-700 shadow-sm" : "text-slate-600"
-              }`}
+              className={`py-2 rounded-lg text-sm font-bold transition ${mode === "pin" ? "bg-white text-emerald-700 shadow-sm" : "text-slate-600"
+                }`}
             >
               4-Digit PIN લોગિન
             </button>
             <button
               type="button"
               onClick={() => { setMode("password"); setError(""); }}
-              className={`py-2 rounded-lg text-sm font-bold transition ${
-                mode === "password" ? "bg-white text-emerald-700 shadow-sm" : "text-slate-600"
-              }`}
+              className={`py-2 rounded-lg text-sm font-bold transition ${mode === "password" ? "bg-white text-emerald-700 shadow-sm" : "text-slate-600"
+                }`}
             >
               પાસવર્ડ લોગિન
             </button>

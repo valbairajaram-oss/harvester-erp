@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
       paidBy: { select: { id: true, name: true } },
       driver: { select: { id: true, name: true } },
     },
-    orderBy: { date: "desc" },
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
   });
 
   return NextResponse.json({ expenses });

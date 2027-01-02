@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
       assignedMachine: { select: { id: true, name: true } },
       assignedStaff: { select: { id: true, name: true } },
     },
-    orderBy: { scheduledDate: "asc" },
+    orderBy: { createdAt: "desc" },
   });
 
   return NextResponse.json({ bookings });

@@ -74,6 +74,31 @@ export async function getSessionUser() {
     } catch {}
   }
 
+  let menuPermissions = {
+    home: true,
+    bookings: true,
+    work: true,
+    expense: true,
+    ledger: true,
+    approvals: true,
+    reports: true,
+    profile: true,
+  };
+  let menuPermissionsJsonRaw = (user as { menuPermissionsJson?: string | null }).menuPermissionsJson ?? null;
+  if (menuPermissionsJsonRaw === null) {
+    try {
+      const rows = await prisma.$queryRaw<Array<{ menuPermissionsJson: string | null }>>`
+        SELECT menuPermissionsJson FROM User WHERE id = ${user.id} LIMIT 1
+      `;
+      menuPermissionsJsonRaw = rows[0]?.menuPermissionsJson ?? null;
+    } catch {}
+  }
+  if (menuPermissionsJsonRaw) {
+    try {
+      menuPermissions = { ...menuPermissions, ...JSON.parse(menuPermissionsJsonRaw) };
+    } catch {}
+  }
+
   return {
     id: user.id,
     companyId: user.companyId,
@@ -89,6 +114,7 @@ export async function getSessionUser() {
     forcePinReset: user.forcePinReset,
     pinVerified: Boolean(payload.pinVerified),
     locationPrefs,
+    menuPermissions,
   };
 }
 

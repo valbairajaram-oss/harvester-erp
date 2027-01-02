@@ -54,7 +54,7 @@ export async function GET(req: NextRequest) {
       createdBy: { select: { id: true, name: true } },
       receivedBy: { select: { id: true, name: true } },
     },
-    orderBy: { date: "desc" },
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
   });
 
   return NextResponse.json({ entries });
@@ -215,13 +215,37 @@ export async function PATCH(req: NextRequest) {
         ? session.id
         : receivedByUserId || session.id;
 
-    const updated = await prisma.workEntry.update({
-      where: { id },
-      data: {
-        paidAmount: updatedPaid,
-        pendingAmount: updatedPending,
-        receivedByUserId: receiver,
-      },
+    const isDifferentReceiver = existing.paidAmount > 0 && receiver !== existing.receivedByUserId;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const entry = await tx.workEntry.update({
+        where: { id },
+        data: {
+          paidAmount: updatedPaid,
+          pendingAmount: updatedPending,
+          // Keep original receiver if partial payment was already collected by someone else
+          receivedByUserId: isDifferentReceiver ? existing.receivedByUserId : receiver,
+        },
+      });
+
+      // Credit ONLY the newly collected `added` amount to `receiver` without transferring previous `paidAmount`
+      if (isDifferentReceiver) {
+        await tx.transfer.create({
+          data: {
+            companyId: existing.companyId,
+            fromUserId: existing.receivedByUserId,
+            toUserId: receiver,
+            amount: added,
+            date: new Date(),
+            status: "approved",
+            approvedByUserId: session.id,
+            approvedAt: new Date(),
+            note: `બાકી ઉઘરાણી જમા (${existing.farmerName})`,
+          },
+        });
+      }
+
+      return entry;
     });
     if (session.role === "staff") {
       await createActivityNotification({

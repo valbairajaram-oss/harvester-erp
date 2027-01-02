@@ -36,6 +36,7 @@ interface UserSession {
   assignedMachineId: string | null;
   assignedMachineName?: string | null;
   locationPrefs?: LocationPrefs;
+  menuPermissions?: Record<string, boolean>;
 }
 
 interface MasterData {
@@ -66,6 +67,12 @@ export default function ErpAppPage() {
   const prevUnreadRef = useRef<number | null>(null);
   const [showNotifModal, setShowNotifModal] = useState(false);
   const [selectedNotif, setSelectedNotif] = useState<Record<string, unknown> | null>(null);
+  const [permModal, setPermModal] = useState<{
+    userId: string;
+    name: string;
+    perms: Record<string, boolean>;
+    locHide: { hideCountry: boolean; hideState: boolean; hideDistrict: boolean; hideTaluka: boolean };
+  } | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [offlineCount, setOfflineCount] = useState(0);
 
@@ -116,6 +123,7 @@ export default function ErpAppPage() {
   const [fMachine, setFMachine] = useState("");
   const [fCrop, setFCrop] = useState("");
   const [fStatus, setFStatus] = useState("");
+  const [fEntryType, setFEntryType] = useState<"" | "credit" | "debit" | "transfer">("");
   const [fStaff, setFStaff] = useState("");
   const [fCountry, setFCountry] = useState("");
   const [fState, setFState] = useState("");
@@ -967,6 +975,13 @@ export default function ErpAppPage() {
 
   const isAdmin = user.role === "admin" || user.role === "super_admin";
 
+  const canSeeTab = (tabId: string) => {
+    if (isAdmin) return true;
+    const mp = user.menuPermissions || {};
+    if (tabId === "reports") return user.canViewAll && mp.reports !== false;
+    return mp[tabId] !== false;
+  };
+
   const wStateOptions = masters.states
     .filter((s) => !wCountry || !s.country?.name || s.country.name === wCountry)
     .map((s) => ({ value: s.name, label: s.name }));
@@ -1068,6 +1083,18 @@ export default function ErpAppPage() {
                 <RefreshCw className="w-3 h-3" /> સિંક ({offlineCount})
               </button>
             )}
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => runWithLoader(async () => {
+                await loadAll(user);
+                showMsg("ડેટા રિફ્રેશ થઈ ગયો!");
+              })}
+              className="p-2 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-white"
+              title="રિફ્રેશ કરો"
+            >
+              <RefreshCw className={`w-4 h-4 ${submitting ? "animate-spin" : ""}`} />
+            </button>
             {(isAdmin || user.canViewAll) && (
               <button
                 type="button"
@@ -1101,16 +1128,16 @@ export default function ErpAppPage() {
         <div className="hidden md:block bg-emerald-950/60 border-t border-emerald-800 overflow-x-auto">
           <div className="max-w-7xl mx-auto px-4 flex gap-1 py-1.5 text-xs sm:text-sm font-bold whitespace-nowrap items-center">
             {[
-              { id: "home", label: "ડેશબોર્ડ" },
-              { id: "bookings", label: `બુકિંગ (${bookings.length})` },
-              { id: "work", label: `કામની એન્ટ્રી (${works.length})` },
-              { id: "expense", label: `ખર્ચ (${expenses.length})` },
-              { id: "ledger", label: "રોકડ ખાતું" },
-              { id: "approvals", label: `એપ્રૂવલ (${(dashboard?.summary?.pendingTransfersCount || 0) + editRequests.filter((r) => r.status === "pending").length})` },
-              ...(isAdmin || user.canViewAll ? [{ id: "reports", label: "રિપોર્ટ્સ & ફિલ્ટર" }] : []),
+              ...(canSeeTab("home") ? [{ id: "home", label: "ડેશબોર્ડ" }] : []),
+              ...(canSeeTab("bookings") ? [{ id: "bookings", label: `બુકિંગ (${bookings.length})` }] : []),
+              ...(canSeeTab("work") ? [{ id: "work", label: `કામની એન્ટ્રી (${works.length})` }] : []),
+              ...(canSeeTab("expense") ? [{ id: "expense", label: `ખર્ચ (${expenses.length})` }] : []),
+              ...(canSeeTab("ledger") ? [{ id: "ledger", label: "રોકડ ખાતું" }] : []),
+              ...(canSeeTab("approvals") ? [{ id: "approvals", label: `એપ્રૂવલ (${(dashboard?.summary?.pendingTransfersCount || 0) + editRequests.filter((r) => r.status === "pending").length})` }] : []),
+              ...(canSeeTab("reports") ? [{ id: "reports", label: "રિપોર્ટ્સ & ફિલ્ટર" }] : []),
               ...(isAdmin ? [{ id: "masters", label: "માસ્ટર & યુઝર્સ" }] : []),
               ...(user.role === "super_admin" ? [{ id: "super_settings", label: "સુપર સેટિંગ્સ" }] : []),
-              { id: "profile", label: "સેટિંગ્સ / PIN" },
+              ...(canSeeTab("profile") ? [{ id: "profile", label: "સેટિંગ્સ / PIN" }] : []),
             ].map((t) => (
               <button
                 key={t.id}
@@ -1147,7 +1174,7 @@ export default function ErpAppPage() {
 
       {/* Top-Right Toast */}
       {toast && (
-        <div className="fixed top-5 right-5 z-[200] bg-white text-emerald-950 px-5 py-3.5 rounded-2xl shadow-2xl font-extrabold text-sm border-2 border-emerald-500 ring-4 ring-emerald-400/30 flex items-center gap-3">
+        <div className="fixed top-4 right-4 z-[250] bg-white opacity-100 text-emerald-950 px-5 py-3.5 rounded-2xl shadow-2xl font-extrabold text-sm border-2 border-emerald-500 ring-4 ring-emerald-400/30 flex items-center gap-3 max-w-[92vw]">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
           <span>{toast}</span>
           <button onClick={() => setToast("")} className="text-slate-500 hover:text-slate-900"><X className="w-4 h-4" /></button>
@@ -1189,6 +1216,7 @@ export default function ErpAppPage() {
               </div>
             )}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {canSeeTab("bookings") && (
               <button onClick={() => {
                 setTab("bookings");
                 setBEditId(null); setBFarmer(""); setBPhone("");
@@ -1203,6 +1231,8 @@ export default function ErpAppPage() {
                   <div className="text-xs text-amber-100 mt-0.5">આજના ગામ અને ખેડૂત ({bookings.length} બાકી)</div>
                 </div>
               </button>
+              )}
+              {canSeeTab("work") && (
               <button onClick={() => { setTab("work"); setWMachine(user.assignedMachineId || masters.machines[0]?.id || ""); setShowWorkModal(true); }} className="bg-emerald-700 hover:bg-emerald-800 text-white p-6 rounded-2xl shadow-md flex items-center gap-4 text-left transition">
                 <PlusCircle className="w-10 h-10 shrink-0" />
                 <div>
@@ -1210,6 +1240,8 @@ export default function ErpAppPage() {
                   <div className="text-xs text-emerald-100 mt-0.5">વીઘા × ભાવ અને WhatsApp બિલ</div>
                 </div>
               </button>
+              )}
+              {canSeeTab("expense") && (
               <button onClick={() => { setTab("expense"); setEMachine(user.assignedMachineId || masters.machines[0]?.id || ""); setShowExpenseModal(true); }} className="bg-slate-800 hover:bg-slate-900 text-white p-6 rounded-2xl shadow-md flex items-center gap-4 text-left transition">
                 <Receipt className="w-10 h-10 shrink-0" />
                 <div>
@@ -1217,6 +1249,7 @@ export default function ErpAppPage() {
                   <div className="text-xs text-slate-300 mt-0.5">ડીઝલ, ડ્રાઈવર ઉપાડ, રિપેરિંગ</div>
                 </div>
               </button>
+              )}
             </div>
 
             {dashboard && (
@@ -1496,9 +1529,9 @@ export default function ErpAppPage() {
                         <span className="text-red-600 font-bold">બાકી ₹{String(w.pendingAmount)}</span>
                       </td>
                       <td className="p-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="grid grid-cols-2 gap-1.5 min-w-[140px]">
                           {editRequests.some((er) => er.entryType === "work" && er.entryId === w.id && er.status === "pending") && (
-                            <span className="px-2 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold">
+                            <span className="col-span-2 text-center px-2 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold">
                               ⏳ એપ્રૂવલ બાકી
                             </span>
                           )}
@@ -1515,7 +1548,7 @@ export default function ErpAppPage() {
                                 setPaidAddAmount(String(w.pendingAmount));
                                 setPaidReceiver(user.id);
                               }}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+                              className="col-span-2 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm min-h-[38px]"
                             >
                               Mark as Paid
                             </button>
@@ -1531,10 +1564,10 @@ export default function ErpAppPage() {
                               paid: Number(w.paidAmount),
                               pending: Number(w.pendingAmount),
                             })}
-                            className="p-2 rounded-lg bg-green-100 text-green-700 hover:bg-green-200"
+                            className="p-2.5 rounded-xl bg-green-100 text-green-700 hover:bg-green-200 flex items-center justify-center min-h-[40px]"
                             title="WhatsApp બિલ"
                           >
-                            <MessageCircle className="w-4 h-4" />
+                            <MessageCircle className="w-5 h-5" />
                           </button>
                           <button
                             onClick={() => setEditModal({
@@ -1549,18 +1582,18 @@ export default function ErpAppPage() {
                               paidAmount: String(w.paidAmount),
                               note: String(w.notes || ""),
                             })}
-                            className="p-2 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200"
+                            className="p-2.5 rounded-xl bg-amber-100 text-amber-800 hover:bg-amber-200 flex items-center justify-center min-h-[40px]"
                             title={isAdmin ? "એડિટ કરો" : "Edit Request"}
                           >
-                            <Edit3 className="w-4 h-4" />
+                            <Edit3 className="w-5 h-5" />
                           </button>
                           {isAdmin && (
                             <button
                               onClick={() => deleteEntry("work", String(w.id))}
-                              className="p-2 rounded-lg bg-red-100 text-red-700 hover:bg-red-200"
+                              className="col-span-2 p-2.5 rounded-xl bg-red-100 text-red-700 hover:bg-red-200 flex items-center justify-center gap-1 text-xs font-bold min-h-[40px]"
                               title="ડિલીટ (Trash)"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-5 h-5" />
                             </button>
                           )}
                         </div>
@@ -1658,9 +1691,9 @@ export default function ErpAppPage() {
                         {ex.pumpName ? `${ex.pumpName} ` : ""}{ex.liters ? `(${ex.liters} L) ` : ""}{(ex.driver as { name?: string })?.name || ""} {String(ex.note || "")}
                       </td>
                       <td className="p-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="grid grid-cols-2 gap-1.5 min-w-[110px]">
                           {editRequests.some((er) => er.entryType === "expense" && er.entryId === ex.id && er.status === "pending") && (
-                            <span className="px-2 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold">
+                            <span className="col-span-2 text-center px-2 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold">
                               ⏳ એપ્રૂવલ બાકી
                             </span>
                           )}
@@ -1671,18 +1704,18 @@ export default function ErpAppPage() {
                               amount: String(ex.amount),
                               note: String(ex.note || ""),
                             })}
-                            className="p-2 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200"
+                            className="p-2.5 rounded-xl bg-amber-100 text-amber-800 hover:bg-amber-200 flex items-center justify-center min-h-[40px]"
                             title={isAdmin ? "એડિટ કરો" : "Edit Request"}
                           >
-                            <Edit3 className="w-4 h-4" />
+                            <Edit3 className="w-5 h-5" />
                           </button>
                           {isAdmin && (
                             <button
                               onClick={() => deleteEntry("expense", String(ex.id))}
-                              className="p-2 rounded-lg bg-red-100 text-red-700 hover:bg-red-200"
+                              className="p-2.5 rounded-xl bg-red-100 text-red-700 hover:bg-red-200 flex items-center justify-center min-h-[40px]"
                               title="ડિલીટ (Trash)"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-5 h-5" />
                             </button>
                           )}
                         </div>
@@ -1885,9 +1918,9 @@ export default function ErpAppPage() {
                       <td className="p-3">{(b.assignedMachine as { name?: string })?.name || "-"}</td>
                       <td className="p-3 font-bold text-emerald-700">📞 {String(b.phone)}</td>
                       <td className="p-3">
-                        <div className="flex flex-wrap gap-1.5">
-                          <a href={`tel:${b.phone}`} className="px-2.5 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1">
-                            <PhoneCall className="w-3.5 h-3.5" /> કોલ
+                        <div className="grid grid-cols-2 gap-1.5 min-w-[146px]">
+                          <a href={`tel:${b.phone}`} className="px-2.5 py-2 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center gap-1 min-h-[38px]">
+                            <PhoneCall className="w-4 h-4" /> કોલ
                           </a>
                           <button
                             onClick={() => {
@@ -1895,9 +1928,9 @@ export default function ErpAppPage() {
                               setWVillage(String(b.village)); setWCrop(String(b.cropName || "ઘઉં"));
                               setWBookingId(String(b.id)); setShowWorkModal(true);
                             }}
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold"
+                            className="px-2.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center justify-center min-h-[38px]"
                           >
-                            કામ પૂરું / એન્ટ્રી
+                            કામ પૂરું
                           </button>
                           <button
                             onClick={() => {
@@ -1911,26 +1944,26 @@ export default function ErpAppPage() {
                               setBMachine(String((b.assignedMachine as { id?: string })?.id || user.assignedMachineId || ""));
                               setShowBookingModal(true);
                             }}
-                            className="p-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800"
+                            className="p-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 flex items-center justify-center min-h-[40px]"
                             title="બુકિંગ એડિટ કરો"
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
+                            <Edit3 className="w-5 h-5" />
+                          </button>
+                          <button
+                            onClick={() => deleteBooking(String(b.id))}
+                            className="p-2.5 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 flex items-center justify-center min-h-[40px]"
+                            title="બુકિંગ ડિલીટ કરો"
+                          >
+                            <Trash2 className="w-5 h-5" />
                           </button>
                           {String(b.status || bfStatus) === "pending" && (
                             <button
                               onClick={() => cancelBooking(String(b.id))}
-                              className="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold"
+                              className="col-span-2 px-2.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold min-h-[38px]"
                             >
                               Cancel
                             </button>
                           )}
-                          <button
-                            onClick={() => deleteBooking(String(b.id))}
-                            className="p-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700"
-                            title="બુકિંગ ડિલીટ કરો"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
                         </div>
                       </td>
                     </tr>
@@ -1959,7 +1992,7 @@ export default function ErpAppPage() {
 
           return (
           <div className="space-y-6">
-            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+            <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-extrabold text-xl text-slate-900">રોકડ ખાતું — કોની પાસે કેટલી રોકડ પડી છે?</h2>
@@ -1985,7 +2018,7 @@ export default function ErpAppPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+            <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="font-extrabold text-lg text-slate-900">
@@ -2269,31 +2302,157 @@ export default function ErpAppPage() {
 
         {/* REPORTS & BANK-STATEMENT FILTERS TAB */}
         {tab === "reports" && (() => {
-          const filteredReports = works.filter((w) => {
-            if (fStaff && String((w.createdBy as { id?: string })?.id || "") !== fStaff && String((w.receivedBy as { id?: string })?.id || "") !== fStaff) return false;
-            if (fCountry && String(w.country || "") !== fCountry) return false;
-            if (fState && String(w.state || "") !== fState) return false;
-            if (fDistrict && String(w.district || "") !== fDistrict) return false;
-            if (fTaluka) {
+          type StatementRow = {
+            uid: string;
+            kind: "credit" | "debit" | "transfer";
+            date: string;
+            staffLabel: string;
+            staffIds: string[];
+            title: string;
+            subtitle: string;
+            cropOrCat: string;
+            machineName: string;
+            machineId: string;
+            country: string;
+            state: string;
+            district: string;
+            taluka: string;
+            village: string;
+            credit: number;
+            debit: number;
+            pending: number;
+            transferAmt: number;
+            rawWork?: Record<string, unknown>;
+            rawExpense?: Record<string, unknown>;
+          };
+
+          const allStatementRows: StatementRow[] = [
+            ...works.map((w) => {
               const vObj = masters.villages.find((v) => v.name === String(w.village));
-              if (String(w.taluka || vObj?.taluka || "") !== fTaluka) return false;
-            }
-            if (fVillage && String(w.village) !== fVillage) return false;
-            if (fFarmer && !String(w.farmerName).toLowerCase().includes(fFarmer.trim().toLowerCase())) return false;
-            return true;
-          });
+              return {
+                uid: `w_${w.id}`,
+                kind: "credit" as const,
+                date: String(w.date || w.createdAt).slice(0, 10),
+                staffLabel: String((w.createdBy as { name?: string })?.name || "-"),
+                staffIds: [
+                  String((w.createdBy as { id?: string })?.id || ""),
+                  String((w.receivedBy as { id?: string })?.id || ""),
+                ].filter(Boolean),
+                title: String(w.farmerName || ""),
+                subtitle: formatLocLine(w),
+                cropOrCat: `${String(w.cropName || "")} (${w.vigha}×₹${w.rate})`,
+                machineName: String((w.machine as { name?: string })?.name || "-"),
+                machineId: String((w.machine as { id?: string })?.id || ""),
+                country: String(w.country || ""),
+                state: String(w.state || ""),
+                district: String(w.district || ""),
+                taluka: String(w.taluka || vObj?.taluka || ""),
+                village: String(w.village || ""),
+                credit: Number(w.paidAmount || 0),
+                debit: 0,
+                pending: Number(w.pendingAmount || 0),
+                transferAmt: 0,
+                rawWork: w,
+              };
+            }),
+            ...expenses.map((ex) => ({
+              uid: `e_${ex.id}`,
+              kind: "debit" as const,
+              date: String(ex.date || ex.createdAt).slice(0, 10),
+              staffLabel: String((ex.paidBy as { name?: string })?.name || "-"),
+              staffIds: [String((ex.paidBy as { id?: string })?.id || "")].filter(Boolean),
+              title: String(ex.categoryLabel || "ખર્ચ"),
+              subtitle: [
+                ex.pumpName ? String(ex.pumpName) : "",
+                ex.liters ? `${ex.liters} L` : "",
+                (ex.driver as { name?: string })?.name || "",
+                ex.note ? String(ex.note) : "",
+              ].filter(Boolean).join(" • ") || "-",
+              cropOrCat: "ખર્ચ / જાવક",
+              machineName: String((ex.machine as { name?: string })?.name || "-"),
+              machineId: String((ex.machine as { id?: string })?.id || ""),
+              country: "",
+              state: "",
+              district: "",
+              taluka: "",
+              village: "",
+              credit: 0,
+              debit: Number(ex.amount || 0),
+              pending: 0,
+              transferAmt: 0,
+              rawExpense: ex,
+            })),
+            ...transfers
+              .filter((t) => String(t.status) === "approved")
+              .map((t) => {
+                const fromU = t.fromUser as { id?: string; name?: string };
+                const toU = t.toUser as { id?: string; name?: string };
+                const amt = Number(t.amount || 0);
+                const isCreditForStaff = Boolean(fStaff && toU?.id === fStaff);
+                const isDebitForStaff = Boolean(fStaff && fromU?.id === fStaff);
+                return {
+                  uid: `t_${t.id}`,
+                  kind: "transfer" as const,
+                  date: String(t.date || t.createdAt).slice(0, 10),
+                  staffLabel: `${fromU?.name || "-"} → ${toU?.name || "-"}`,
+                  staffIds: [String(fromU?.id || ""), String(toU?.id || "")].filter(Boolean),
+                  title: `રોકડ ટ્રાન્સફર: ${fromU?.name || "-"} → ${toU?.name || "-"}`,
+                  subtitle: String(t.note || "રોકડ જમા"),
+                  cropOrCat: "રોકડ લેવડ-દેવડ",
+                  machineName: "-",
+                  machineId: "",
+                  country: "",
+                  state: "",
+                  district: "",
+                  taluka: "",
+                  village: "",
+                  credit: isCreditForStaff ? amt : 0,
+                  debit: isDebitForStaff ? amt : 0,
+                  pending: 0,
+                  transferAmt: amt,
+                };
+              }),
+          ];
+
+          const filteredReports = allStatementRows
+            .filter((row) => {
+              if (fEntryType && row.kind !== fEntryType) return false;
+              if (fStaff && !row.staffIds.includes(fStaff)) return false;
+              if (fMachine && row.machineId !== fMachine) return false;
+              if (fFrom && row.date < fFrom) return false;
+              if (fTo && row.date > fTo) return false;
+              if (fFarmer) {
+                const qTxt = fFarmer.trim().toLowerCase();
+                if (!row.title.toLowerCase().includes(qTxt) && !row.subtitle.toLowerCase().includes(qTxt)) return false;
+              }
+              if (fCountry && row.country !== fCountry) return false;
+              if (fState && row.state !== fState) return false;
+              if (fDistrict && row.district !== fDistrict) return false;
+              if (fTaluka && row.taluka !== fTaluka) return false;
+              if (fVillage && row.village !== fVillage) return false;
+              if (fCrop && (!row.rawWork || String(row.rawWork.cropName || "") !== fCrop)) return false;
+              if (fStatus === "pending" && row.pending <= 0) return false;
+              if (fStatus === "paid" && (row.kind !== "credit" || row.pending > 0)) return false;
+              return true;
+            })
+            .sort((a, b) => b.date.localeCompare(a.date));
+
+          const stmtTotalCredit = filteredReports.reduce((s, r) => s + r.credit, 0);
+          const stmtTotalDebit = filteredReports.reduce((s, r) => s + r.debit, 0);
+          const stmtTotalPending = filteredReports.reduce((s, r) => s + r.pending, 0);
+
           const PAGE_SIZE = 20;
           const totalPages = Math.max(1, Math.ceil(filteredReports.length / PAGE_SIZE));
           const safePage = Math.min(reportPage, totalPages);
-          const pagedWorks = filteredReports.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+          const pagedRows = filteredReports.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
           return (
-          <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-5">
+          <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-sm space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-extrabold text-xl text-slate-900 flex items-center gap-2">
-                <Filter className="w-5 h-5 text-emerald-700" /> બેંક સ્ટેટમેન્ટ ફિલ્ટર્સ & Excel એક્સપોર્ટ ({filteredReports.length})
+                <Filter className="w-5 h-5 text-emerald-700" /> બેંક સ્ટેટમેન્ટ (આવક + જાવક + ટ્રાન્સફર) ({filteredReports.length})
               </h2>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <a
                   href={`/api/reports/export?fromDate=${fFrom}&toDate=${fTo}`}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-sm font-bold hover:bg-emerald-800"
@@ -2304,18 +2463,17 @@ export default function ErpAppPage() {
                   type="button"
                   onClick={() =>
                     printPdfTable(
-                      "કામ અને આવક રિપોર્ટ",
-                      ["તારીખ", "સ્ટાફ", "ખેડૂત", ...getLocExportHeaders(), "પાક", "મશીન", "વીઘા×ભાવ", "કુલ ₹", "બાકી ₹"],
-                      filteredReports.map((w) => [
-                        String(w.date).slice(0, 10),
-                        String((w.createdBy as { name?: string })?.name || "-"),
-                        String(w.farmerName || ""),
-                        ...getLocExportValues(w),
-                        String(w.cropName || ""),
-                        String((w.machine as { name?: string })?.name || "-"),
-                        `${w.vigha} × ₹${w.rate}`,
-                        `₹${w.totalAmount}`,
-                        `₹${w.pendingAmount}`,
+                      "બેંક સ્ટેટમેન્ટ (આવક / જાવક)",
+                      ["તારીખ", "પ્રકાર", "સ્ટાફ", "વિગત", "પાક / મશીન", "આવક (+₹)", "જાવક (-₹)", "બાકી ₹"],
+                      filteredReports.map((r) => [
+                        r.date,
+                        r.kind === "credit" ? "આવક (+)" : r.kind === "debit" ? "જાવક (-)" : "ટ્રાન્સફર (⇄)",
+                        r.staffLabel,
+                        `${r.title}${r.subtitle && r.subtitle !== "-" ? ` (${r.subtitle})` : ""}`,
+                        `${r.cropOrCat} • ${r.machineName}`,
+                        r.credit > 0 ? `+₹${r.credit}` : r.kind === "transfer" ? `₹${r.transferAmt}` : "-",
+                        r.debit > 0 ? `-₹${r.debit}` : "-",
+                        r.pending > 0 ? `₹${r.pending}` : "-",
                       ])
                     )
                   }
@@ -2326,8 +2484,36 @@ export default function ErpAppPage() {
               </div>
             </div>
 
+            {/* Bank Statement Credit / Debit Summary */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                <div className="text-xs font-bold text-emerald-800">કુલ આવક (Credit +)</div>
+                <div className="text-lg font-extrabold text-emerald-700 mt-0.5">+₹{stmtTotalCredit.toLocaleString()}</div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200">
+                <div className="text-xs font-bold text-red-800">કુલ જાવક / ખર્ચ (Debit -)</div>
+                <div className="text-lg font-extrabold text-red-600 mt-0.5">-₹{stmtTotalDebit.toLocaleString()}</div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200">
+                <div className="text-xs font-bold text-amber-800">બાકી ઉઘરાણી (Pending)</div>
+                <div className="text-lg font-extrabold text-amber-700 mt-0.5">₹{stmtTotalPending.toLocaleString()}</div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="text-xs font-bold text-slate-700">ચોખ્ખું બેલેન્સ (Net)</div>
+                <div className={`text-lg font-extrabold mt-0.5 ${stmtTotalCredit - stmtTotalDebit >= 0 ? "text-emerald-700" : "text-red-600"}`}>
+                  ₹{(stmtTotalCredit - stmtTotalDebit).toLocaleString()}
+                </div>
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
-              <input value={fFarmer} onChange={(e) => { setFFarmer(e.target.value); setReportPage(1); }} placeholder="ખેડૂતનું નામ શોધો..." className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <input value={fFarmer} onChange={(e) => { setFFarmer(e.target.value); setReportPage(1); }} placeholder="ખેડૂત / વિગત શોધો..." className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <select value={fEntryType} onChange={(e) => { setFEntryType(e.target.value as typeof fEntryType); setReportPage(1); }} className="px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold">
+                <option value="">બધું (આવક + જાવક + ટ્રાન્સફર)</option>
+                <option value="credit">ફક્ત આવક (+)</option>
+                <option value="debit">ફક્ત જાવક / ખર્ચ (-)</option>
+                <option value="transfer">ફક્ત રોકડ ટ્રાન્સફર (⇄)</option>
+              </select>
               <select value={fStaff} onChange={(e) => { setFStaff(e.target.value); setReportPage(1); }} className="px-3 py-2 rounded-xl border border-slate-300 text-sm">
                 <option value="">બધા સ્ટાફ</option>
                 {masters.staffUsers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -2377,7 +2563,7 @@ export default function ErpAppPage() {
               <input type="date" value={fTo} onChange={(e) => { setFTo(e.target.value); setReportPage(1); }} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <button
                 type="button"
-                onClick={() => { setFFarmer(""); setFStaff(""); setFCountry(""); setFState(""); setFDistrict(""); setFTaluka(""); setFVillage(""); setFMachine(""); setFCrop(""); setFStatus(""); setFFrom(""); setFTo(""); setReportPage(1); }}
+                onClick={() => { setFFarmer(""); setFEntryType(""); setFStaff(""); setFCountry(""); setFState(""); setFDistrict(""); setFTaluka(""); setFVillage(""); setFMachine(""); setFCrop(""); setFStatus(""); setFFrom(""); setFTo(""); setReportPage(1); }}
                 className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
               >
                 ફિલ્ટર ક્લિયર કરો
@@ -2389,34 +2575,67 @@ export default function ErpAppPage() {
                 <thead className="bg-slate-50 text-xs uppercase text-slate-600">
                   <tr>
                     <th className="p-3">તારીખ / સ્ટાફ</th>
-                    <th className="p-3">ખેડૂત / ગામ</th>
+                    <th className="p-3">પ્રકાર</th>
+                    <th className="p-3">વિગત (ખેડૂત / ખર્ચ / ટ્રાન્સફર)</th>
                     <th className="p-3">પાક / મશીન</th>
-                    <th className="p-3">વીઘા × ભાવ</th>
-                    <th className="p-3">કુલ / બાકી</th>
+                    <th className="p-3">આવક / જાવક (₹)</th>
                     <th className="p-3">એક્શન</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {pagedWorks.map((w) => (
-                    <tr key={String(w.id)} className="border-t border-slate-100">
-                      <td className="p-3">
-                        <div>{String(w.date).slice(0, 10)}</div>
-                        <div className="text-[11px] text-slate-500">👤 {(w.createdBy as { name?: string })?.name || "-"}</div>
+                  {pagedRows.map((row) => (
+                    <tr
+                      key={row.uid}
+                      className={`border-t border-slate-100 ${
+                        row.kind === "debit"
+                          ? "bg-red-50/40 hover:bg-red-50/70"
+                          : row.kind === "credit"
+                          ? "bg-emerald-50/30 hover:bg-emerald-50/60"
+                          : "bg-blue-50/30 hover:bg-blue-50/60"
+                      }`}
+                    >
+                      <td className="p-3 whitespace-nowrap">
+                        <div className="font-semibold">{row.date}</div>
+                        <div className="text-[11px] text-slate-500">👤 {row.staffLabel}</div>
                       </td>
-                      <td className="p-3 font-bold">{String(w.farmerName)} <span className="font-normal text-slate-500 text-xs">({formatLocLine(w)})</span></td>
-                      <td className="p-3">{String(w.cropName)} • {(w.machine as { name?: string })?.name || "-"}</td>
-                      <td className="p-3">{String(w.vigha)} × ₹{String(w.rate)}</td>
-                      <td className="p-3">₹{String(w.totalAmount)} / <span className="text-red-600 font-bold">₹{String(w.pendingAmount)}</span></td>
+                      <td className="p-3 whitespace-nowrap">
+                        {row.kind === "credit" ? (
+                          <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">+ આવક</span>
+                        ) : row.kind === "debit" ? (
+                          <span className="px-2.5 py-1 rounded-full bg-red-100 text-red-700 text-[11px] font-extrabold">- જાવક</span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-[11px] font-extrabold">⇄ ટ્રાન્સફર</span>
+                        )}
+                      </td>
                       <td className="p-3">
-                        <div className="flex gap-1.5">
-                          {editRequests.some((er) => er.entryType === "work" && er.entryId === w.id && er.status === "pending") && (
-                            <span className="px-2 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold">
-                              ⏳ એપ્રૂવલ બાકી
-                            </span>
-                          )}
-                          {Number(w.pendingAmount) > 0 && (
+                        <div className="font-bold text-slate-900">{row.title}</div>
+                        <div className="text-xs text-slate-500">{row.subtitle}</div>
+                      </td>
+                      <td className="p-3 text-xs">{row.cropOrCat} • {row.machineName}</td>
+                      <td className="p-3 whitespace-nowrap">
+                        {row.kind === "credit" && (
+                          <div>
+                            <span className="font-extrabold text-emerald-700">+₹{row.credit.toLocaleString()}</span>
+                            {row.pending > 0 && (
+                              <div className="text-[11px] font-bold text-amber-700">બાકી: ₹{row.pending.toLocaleString()}</div>
+                            )}
+                          </div>
+                        )}
+                        {row.kind === "debit" && (
+                          <span className="font-extrabold text-red-600">-₹{row.debit.toLocaleString()}</span>
+                        )}
+                        {row.kind === "transfer" && (
+                          <span className={`font-extrabold ${row.debit > 0 ? "text-red-600" : row.credit > 0 ? "text-emerald-700" : "text-blue-700"}`}>
+                            {row.debit > 0 ? `-₹${row.debit.toLocaleString()}` : row.credit > 0 ? `+₹${row.credit.toLocaleString()}` : `₹${row.transferAmt.toLocaleString()}`}
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-3">
+                        <div className="grid grid-cols-2 gap-1.5 min-w-[120px]">
+                          {row.rawWork && Number(row.rawWork.pendingAmount) > 0 && (
                             <button
                               onClick={() => {
+                                const w = row.rawWork!;
                                 setPaidModal({
                                   id: String(w.id),
                                   farmerName: String(w.farmerName),
@@ -2427,14 +2646,19 @@ export default function ErpAppPage() {
                                 setPaidAddAmount(String(w.pendingAmount));
                                 setPaidReceiver(user.id);
                               }}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                              className="col-span-2 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold min-h-[38px]"
                             >
                               Mark as Paid
                             </button>
                           )}
-                          {isAdmin && (
-                            <button onClick={() => deleteEntry("work", String(w.id))} className="p-1.5 rounded-lg bg-red-100 text-red-700 hover:bg-red-200" title="ડિલીટ">
-                              <Trash2 className="w-4 h-4" />
+                          {isAdmin && row.rawWork && (
+                            <button onClick={() => deleteEntry("work", String(row.rawWork!.id))} className="col-span-2 p-2.5 rounded-xl bg-red-100 text-red-700 hover:bg-red-200 flex items-center justify-center min-h-[40px]" title="ડિલીટ">
+                              <Trash2 className="w-5 h-5" />
+                            </button>
+                          )}
+                          {isAdmin && row.rawExpense && (
+                            <button onClick={() => deleteEntry("expense", String(row.rawExpense!.id))} className="col-span-2 p-2.5 rounded-xl bg-red-100 text-red-700 hover:bg-red-200 flex items-center justify-center min-h-[40px]" title="ડિલીટ">
+                              <Trash2 className="w-5 h-5" />
                             </button>
                           )}
                         </div>
@@ -2476,7 +2700,7 @@ export default function ErpAppPage() {
         {tab === "masters" && isAdmin && (
           <div className="space-y-6">
             {/* Users List */}
-            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+            <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-bold text-xl text-slate-900 flex items-center gap-2"><Users className="w-5 h-5 text-emerald-700" /> સ્ટાફ અને યુઝર લિસ્ટ ({usersList.length})</h2>
                 <button
@@ -2511,6 +2735,37 @@ export default function ErpAppPage() {
                     </div>
                     {u.id !== user.id && (
                       <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            let parsedMp: Record<string, boolean> = {
+                              home: true, bookings: true, work: true, expense: true,
+                              ledger: true, approvals: true, reports: true, profile: true,
+                            };
+                            if (u.menuPermissionsJson) {
+                              try { parsedMp = { ...parsedMp, ...JSON.parse(String(u.menuPermissionsJson)) }; } catch {}
+                            }
+                            let parsedLp = { hideCountry: false, hideState: false, hideDistrict: false, hideTaluka: false };
+                            if (u.locationPrefsJson) {
+                              try { parsedLp = { ...parsedLp, ...JSON.parse(String(u.locationPrefsJson)) }; } catch {}
+                            }
+                            setPermModal({
+                              userId: String(u.id),
+                              name: String(u.name),
+                              perms: parsedMp,
+                              locHide: {
+                                hideCountry: Boolean(parsedLp.hideCountry),
+                                hideState: Boolean(parsedLp.hideState),
+                                hideDistrict: Boolean(parsedLp.hideDistrict),
+                                hideTaluka: Boolean(parsedLp.hideTaluka),
+                              },
+                            });
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-900 text-xs font-bold"
+                          title="મેનુ & મોડ્યુલ પરમિશન"
+                        >
+                          🔐 મેનુ
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -2636,7 +2891,7 @@ export default function ErpAppPage() {
             </div>
 
             {/* 4 Dynamic Masters Full CRUD (Insert, Update, Delete) */}
-            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+            <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-bold text-xl text-slate-900 flex items-center gap-2"><Wrench className="w-5 h-5 text-emerald-700" /> ડાયનેમિક માસ્ટર્સ (Insert / Update / Delete)</h2>
                 <button
@@ -3825,8 +4080,116 @@ export default function ErpAppPage() {
         </div>
       )}
 
+      {/* MODAL 11: STAFF MENU & LOCATION HIDE PERMISSIONS */}
+      {permModal && (
+        <div className="fixed inset-0 z-[136] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setPermModal(null)}>
+          <div className="bg-white rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-extrabold text-lg text-slate-900">🔐 સ્ટાફ મેનુ & મોડ્યુલ પરમિશન</h3>
+                <p className="text-xs text-slate-500">સ્ટાફ: <strong>{permModal.name}</strong> (જે બંધ કરશો તે સ્ટાફને નહીં દેખાય)</p>
+              </div>
+              <button type="button" onClick={() => setPermModal(null)} className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200"><X className="w-5 h-5" /></button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-extrabold text-slate-600 uppercase">મેનુ ટેબ્સ (On / Off)</div>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { key: "home", label: "ડેશબોર્ડ" },
+                  { key: "bookings", label: "બુકિંગ" },
+                  { key: "work", label: "કામની એન્ટ્રી" },
+                  { key: "expense", label: "ખર્ચ" },
+                  { key: "ledger", label: "રોકડ ખાતું" },
+                  { key: "approvals", label: "એપ્રૂવલ" },
+                  { key: "reports", label: "રિપોર્ટ્સ (View All)" },
+                  { key: "profile", label: "સેટિંગ્સ / PIN" },
+                ].map((item) => (
+                  <label key={item.key} className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={permModal.perms[item.key] !== false}
+                      onChange={(e) =>
+                        setPermModal({
+                          ...permModal,
+                          perms: { ...permModal.perms, [item.key]: e.target.checked },
+                        })
+                      }
+                    />
+                    <span>{item.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              <div className="text-xs font-extrabold text-slate-600 uppercase">લોકેશન ફિલ્ડ Hide કરો (સ્ટાફ માટે)</div>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { key: "hideCountry", label: "દેશ Hide કરો" },
+                  { key: "hideState", label: "રાજ્ય Hide કરો" },
+                  { key: "hideDistrict", label: "જિલ્લો Hide કરો" },
+                  { key: "hideTaluka", label: "તાલુકો Hide કરો" },
+                ].map((item) => (
+                  <label key={item.key} className="flex items-center gap-2 p-2.5 rounded-xl border border-amber-200 bg-amber-50/60 text-xs font-bold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean((permModal.locHide as Record<string, boolean>)[item.key])}
+                      onChange={(e) =>
+                        setPermModal({
+                          ...permModal,
+                          locHide: { ...permModal.locHide, [item.key]: e.target.checked },
+                        })
+                      }
+                    />
+                    <span>{item.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button type="button" onClick={() => setPermModal(null)} className="flex-1 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-sm">રદ</button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => runWithLoader(async () => {
+                  const res = await fetch("/api/users", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      id: permModal.userId,
+                      menuPermissions: permModal.perms,
+                      locationPrefs: {
+                        defaultCountry: "ભારત",
+                        defaultState: "ગુજરાત",
+                        defaultDistrict: "",
+                        defaultTaluka: "",
+                        defaultVillage: "",
+                        ...permModal.locHide,
+                      },
+                    }),
+                  });
+                  if (res.ok) {
+                    setPermModal(null);
+                    showMsg("સ્ટાફ મેનુ & પરમિશન સેવ થઈ ગઈ!");
+                    await loadAll(user);
+                  } else {
+                    showMsg("સેવ કરવામાં ભૂલ આવી.");
+                  }
+                })}
+                className="flex-1 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm"
+              >
+                સેવ કરો
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MOBILE BOTTOM NAVIGATION BAR */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] flex items-center justify-around px-1 py-1.5">
+        {canSeeTab("home") && (
         <button
           type="button"
           onClick={() => setTab("home")}
@@ -3835,6 +4198,8 @@ export default function ErpAppPage() {
           <Home className="w-5 h-5" />
           <span>હોમ</span>
         </button>
+        )}
+        {canSeeTab("bookings") && (
         <button
           type="button"
           onClick={() => setTab("bookings")}
@@ -3846,6 +4211,8 @@ export default function ErpAppPage() {
             <span className="absolute top-0.5 right-1 px-1.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold">{bookings.length}</span>
           )}
         </button>
+        )}
+        {canSeeTab("work") && (
         <button
           type="button"
           onClick={() => setTab("work")}
@@ -3854,6 +4221,8 @@ export default function ErpAppPage() {
           <PlusCircle className="w-5 h-5" />
           <span>કામ</span>
         </button>
+        )}
+        {canSeeTab("expense") && (
         <button
           type="button"
           onClick={() => setTab("expense")}
@@ -3862,6 +4231,7 @@ export default function ErpAppPage() {
           <Receipt className="w-5 h-5" />
           <span>ખર્ચ</span>
         </button>
+        )}
         <button
           type="button"
           onClick={() => setMobileMenuOpen(true)}
@@ -3890,16 +4260,16 @@ export default function ErpAppPage() {
             </div>
             <div className="p-3 space-y-1 flex-1">
               {[
-                { id: "home", label: "ડેશબોર્ડ", icon: Home },
-                { id: "bookings", label: `બુકિંગ (${bookings.length})`, icon: CalendarCheck },
-                { id: "work", label: `કામની એન્ટ્રી (${works.length})`, icon: PlusCircle },
-                { id: "expense", label: `ખર્ચ (${expenses.length})`, icon: Receipt },
-                { id: "ledger", label: "રોકડ ખાતું", icon: Wallet },
-                { id: "approvals", label: `એપ્રૂવલ (${(dashboard?.summary?.pendingTransfersCount || 0) + editRequests.filter((r) => r.status === "pending").length})`, icon: CheckCircle2 },
-                ...(isAdmin || user.canViewAll ? [{ id: "reports", label: "રિપોર્ટ્સ & ફિલ્ટર", icon: Filter }] : []),
+                ...(canSeeTab("home") ? [{ id: "home", label: "ડેશબોર્ડ", icon: Home }] : []),
+                ...(canSeeTab("bookings") ? [{ id: "bookings", label: `બુકિંગ (${bookings.length})`, icon: CalendarCheck }] : []),
+                ...(canSeeTab("work") ? [{ id: "work", label: `કામની એન્ટ્રી (${works.length})`, icon: PlusCircle }] : []),
+                ...(canSeeTab("expense") ? [{ id: "expense", label: `ખર્ચ (${expenses.length})`, icon: Receipt }] : []),
+                ...(canSeeTab("ledger") ? [{ id: "ledger", label: "રોકડ ખાતું", icon: Wallet }] : []),
+                ...(canSeeTab("approvals") ? [{ id: "approvals", label: `એપ્રૂવલ (${(dashboard?.summary?.pendingTransfersCount || 0) + editRequests.filter((r) => r.status === "pending").length})`, icon: CheckCircle2 }] : []),
+                ...(canSeeTab("reports") ? [{ id: "reports", label: "રિપોર્ટ્સ & ફિલ્ટર", icon: Filter }] : []),
                 ...(isAdmin ? [{ id: "masters", label: "માસ્ટર & યુઝર્સ", icon: Users }] : []),
                 ...(user.role === "super_admin" ? [{ id: "super_settings", label: "સુપર સેટિંગ્સ", icon: Shield }] : []),
-                { id: "profile", label: "સેટિંગ્સ / PIN", icon: Settings },
+                ...(canSeeTab("profile") ? [{ id: "profile", label: "સેટિંગ્સ / PIN", icon: Settings }] : []),
               ].map((item) => {
                 const Icon = item.icon;
                 return (

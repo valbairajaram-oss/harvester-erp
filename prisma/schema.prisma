@@ -53,6 +53,7 @@ model User {
   isActive          Boolean            @default(true)
   forcePinReset     Boolean            @default(false)
   locationPrefsJson String?            @db.Text
+  menuPermissionsJson String?          @db.Text
   createdAt         DateTime           @default(now())
 
   passwordResets    PasswordReset[]

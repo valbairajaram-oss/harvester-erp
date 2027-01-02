@@ -18,25 +18,24 @@ export async function GET(req: NextRequest) {
       ? { companyId: session.companyId, role: { not: "super_admin" } }
       : { id: session.id };
 
-  const users = await prisma.user.findMany({
+  const rawUsers = await prisma.user.findMany({
     where,
-    select: {
-      id: true,
-      companyId: true,
-      name: true,
-      email: true,
-      phone: true,
-      role: true,
-      canViewAll: true,
-      assignedMachineId: true,
+    include: {
       assignedMachine: { select: { id: true, name: true } },
       company: { select: { id: true, companyName: true } },
-      isActive: true,
-      forcePinReset: true,
-      createdAt: true,
     },
     orderBy: { createdAt: "desc" },
   });
+
+  const permRows = await prisma.$queryRaw<Array<{ id: string; menuPermissionsJson: string | null }>>`
+    SELECT id, menuPermissionsJson FROM User
+  `;
+  const permMap = new Map(permRows.map((r) => [r.id, r.menuPermissionsJson]));
+
+  const users = rawUsers.map(({ passwordHash: _ph, pinHash: _pin, ...rest }) => ({
+    ...rest,
+    menuPermissionsJson: (rest as { menuPermissionsJson?: string | null }).menuPermissionsJson ?? permMap.get(rest.id) ?? null,
+  }));
 
   return NextResponse.json({ users });
 }
@@ -103,7 +102,7 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { id, name, phone, email, role, canViewAll, assignedMachineId, isActive, forcePinReset, resetPinToDefault, newPassword, companyId } = body;
+    const { id, name, phone, email, role, canViewAll, assignedMachineId, isActive, forcePinReset, resetPinToDefault, newPassword, companyId, menuPermissions, locationPrefs } = body;
     if (!id) return NextResponse.json({ error: "User ID જરૂરી છે." }, { status: 400 });
 
     const existing = await prisma.user.findUnique({ where: { id } });
@@ -133,23 +132,35 @@ export async function PATCH(req: NextRequest) {
     if (newPassword && String(newPassword).length >= 4) {
       updateData.passwordHash = await hashSecret(String(newPassword));
     }
+    if (locationPrefs !== undefined) {
+      updateData.locationPrefsJson = JSON.stringify(locationPrefs);
+    }
 
-    const updated = await prisma.user.update({
-      where: { id },
-      data: updateData,
-      select: {
-        id: true,
-        name: true,
-        phone: true,
-        email: true,
-        role: true,
-        canViewAll: true,
-        isActive: true,
-        forcePinReset: true,
+    let updated = existing;
+    if (Object.keys(updateData).length > 0) {
+      updated = await prisma.user.update({
+        where: { id },
+        data: updateData,
+      });
+    }
+
+    if (menuPermissions !== undefined) {
+      const mpJson = JSON.stringify(menuPermissions);
+      await prisma.$executeRaw`UPDATE User SET menuPermissionsJson = ${mpJson} WHERE id = ${id}`;
+    }
+
+    return NextResponse.json({
+      user: {
+        id: updated.id,
+        name: updated.name,
+        phone: updated.phone,
+        email: updated.email,
+        role: updated.role,
+        canViewAll: updated.canViewAll,
+        isActive: updated.isActive,
+        forcePinReset: updated.forcePinReset,
       },
     });
-
-    return NextResponse.json({ user: updated });
   } catch {
     return NextResponse.json({ error: "યુઝર અપડેટ કરવામાં ભૂલ આવી." }, { status: 400 });
   }
